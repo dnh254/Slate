@@ -85,3 +85,14 @@ jobs:
           name: TiPTV 1.0.${{ github.run_number }}
           files: TiPTV.apk
           make_latest: true
+
+      # Fixed link used by the Downloader short code 4891101:
+      # https://github.com/dnh254/TiPTV/releases/download/latest/TiPTV.apk
+      - name: Update the "latest" download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || \
+            gh release create latest --title "TiPTV (always the newest build)" \
+              --notes "Fixed download link for Downloader (short code 4891101). Updated by every build." --latest=false
+          gh release upload latest TiPTV.apk --clobber
