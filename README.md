@@ -140,8 +140,11 @@ Press **▼** while watching (or the CC / Menu key) to open it:
 | Live player | 0–9 | Jump to a channel number |
 | Live player | OK | Show channel info. Press again for the controls (audio and subtitles) |
 | Catch-up | OK / ◀ / ▶ | Show the controls and seek |
-| Movie or episode | OK / ◀ / ▶ | Show the controls and seek |
-| Movie or episode | ▼ (or CC / Menu) | Subtitle menu: tracks, delay, auto-sync |
+| Live TV screen | ▲ / ▼ | Highlight a channel; after a moment it plays in the mini player on the right. OK opens it full screen |
+| Movie or episode | OK | Play / pause and show the controls (title, seek bar, remaining time, buttons) |
+| Movie or episode | ◀ / ▶ | Skip 10 s back / forward. Hold to go faster (30 s, then 1 min steps) |
+| Movie or episode | ▲ | Show the controls. ▼ from the seek bar reaches the buttons: play, ±10 s, next episode, audio & subtitles, speed |
+| Movie or episode | ▼ (or CC / Menu) | Audio & subtitles menu: audio track, subtitle track, delay, auto-sync |
 | Any player | Back | Hide the controls, then leave the player |
 
 ## Project layout

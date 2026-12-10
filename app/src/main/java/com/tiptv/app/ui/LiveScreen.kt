@@ -3,6 +3,7 @@ package com.tiptv.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -111,11 +112,19 @@ fun LiveScreen(nav: Nav) {
         }
     }
     val selected = st.selected
+    val preview = rememberLivePreview()
     LaunchedEffect(selected?.id) {
         if (selected != null) {
             delay(400)
             Repo.requestShortEpg(selected)
+            // Start the mini player once the highlight has settled, not for every channel scrolled past.
+            delay(350)
+            preview.play(selected)
         }
+    }
+    fun watch(list: List<Channel>, index: Int) {
+        preview.stop() // free the provider connection before the full player opens
+        Playback.playChannels(ctx, list, index)
     }
 
     Row(Modifier.fillMaxSize()) {
@@ -170,7 +179,7 @@ fun LiveScreen(nav: Nav) {
                                 st.selected = ch
                                 st.focusIndex = i
                             },
-                            onClick = { Playback.playChannels(ctx, channels, i) },
+                            onClick = { watch(channels, i) },
                         )
                     }
                 }
@@ -181,11 +190,11 @@ fun LiveScreen(nav: Nav) {
         ChannelInfoPanel(
             ch = selected,
             now = now,
+            preview = preview,
             onPlay = {
                 if (selected != null) {
                     val idx = channels.indexOf(selected)
-                    if (idx >= 0) Playback.playChannels(ctx, channels, idx)
-                    else Playback.playChannels(ctx, listOf(selected), 0)
+                    if (idx >= 0) watch(channels, idx) else watch(listOf(selected), 0)
                 }
             },
             modifier = Modifier.width(290.dp).fillMaxHeight(),
@@ -261,25 +270,19 @@ private fun ChannelRow(
 }
 
 @Composable
-private fun ChannelInfoPanel(ch: Channel?, now: Long, onPlay: () -> Unit, modifier: Modifier) {
+private fun ChannelInfoPanel(ch: Channel?, now: Long, preview: LivePreview, onPlay: () -> Unit, modifier: Modifier) {
     Column(modifier.background(Palette.Panel).padding(20.dp)) {
         if (ch == null) {
             Text("Select a channel to see what's on.", color = Palette.Muted)
         } else {
-            Img(
-                ch.logo,
-                ch.name,
-                Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Fit,
-                background = Palette.Card,
-            )
+            LivePreviewWindow(preview, ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             Spacer(Modifier.height(14.dp))
             Text(ch.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
 
             val programs = Repo.programs(ch).filter { it.end > now }.take(5)
             val cur = programs.firstOrNull()?.takeIf { it.start <= now }
-            val upcoming = programs.drop(if (cur != null) 1 else 0).take(3)
+            val upcoming = programs.drop(if (cur != null) 1 else 0).take(2)
             if (programs.isEmpty()) {
                 Text("No guide information", color = Palette.Faint, style = MaterialTheme.typography.bodyMedium)
             }
@@ -296,7 +299,7 @@ private fun ChannelInfoPanel(ch: Channel?, now: Long, onPlay: () -> Unit, modifi
                 ProgressLine(progressOf(now - cur.start, cur.end - cur.start) ?: 0f, Modifier.fillMaxWidth())
                 if (!cur.desc.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
-                    Text(cur.desc, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(cur.desc, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (upcoming.isNotEmpty()) {

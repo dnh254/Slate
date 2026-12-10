@@ -59,6 +59,8 @@ import com.tiptv.app.ui.SubPanelState
 import com.tiptv.app.ui.SubtitlePanel
 import com.tiptv.app.ui.TiptvTheme
 import com.tiptv.app.ui.TvCanvas
+import com.tiptv.app.ui.VodControls
+import com.tiptv.app.ui.VodUi
 import com.tiptv.app.ui.formatOffset
 import com.tiptv.app.ui.isTouchDevice
 import androidx.compose.runtime.getValue
@@ -138,6 +140,19 @@ class PlayerActivity : ComponentActivity() {
 
     private lateinit var extSubView: SubtitleView
     private lateinit var panelView: ComposeView
+
+    // ---- movie / episode controls
+    private lateinit var vodView: ComposeView
+    private var controlsVisible by mutableStateOf(false)
+    private var vodUi by mutableStateOf<VodUi?>(null)
+    private val hideControlsRunnable = Runnable { hideControls() }
+    private val vodUiTick = object : Runnable {
+        override fun run() {
+            if (!controlsVisible) return
+            updateVodUi()
+            handler.postDelayed(this, 500)
+        }
+    }
     private var panelOpen by mutableStateOf(false)
     private var panelState by mutableStateOf<SubPanelState?>(null)
     private var extSubs: List<ExtSub> = emptyList()
@@ -220,6 +235,10 @@ class PlayerActivity : ComponentActivity() {
             if (!live && startReported && player.playbackState == Player.STATE_READY) {
                 reportProgress(if (isPlaying) PlayState.PLAYING else PlayState.PAUSED)
             }
+            if (!live && controlsVisible) {
+                updateVodUi()
+                scheduleHideControls()
+            }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -258,6 +277,7 @@ class PlayerActivity : ComponentActivity() {
                 when {
                     overlayOpen -> hideOverlay()
                     panelOpen -> hidePanel()
+                    controlsVisible -> hideControls()
                     playerView.isControllerFullyVisible -> playerView.hideController()
                     else -> finish()
                 }
@@ -281,18 +301,14 @@ class PlayerActivity : ComponentActivity() {
             layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
             setControllerShowTimeoutMs(4000)
-            setControllerAutoShow(!live)
-            // Movies and episodes use our own subtitle menu (▼), which also has the timing controls.
-            setShowSubtitleButton(live)
-            if (live) {
-                setShowFastForwardButton(false)
-                setShowRewindButton(false)
-                setShowNextButton(false)
-                setShowPreviousButton(false)
-            } else {
-                setShowNextButton(Playback.queue.size > 1)
-                setShowPreviousButton(Playback.queue.size > 1)
-            }
+            setControllerAutoShow(false)
+            setShowSubtitleButton(true)
+            setShowFastForwardButton(false)
+            setShowRewindButton(false)
+            setShowNextButton(false)
+            setShowPreviousButton(false)
+            // Movies and episodes use TiPTV's own controls (VodControls) instead.
+            useController = live
             isFocusable = true
             isFocusableInTouchMode = true
             keepScreenOn = true
@@ -356,6 +372,34 @@ class PlayerActivity : ComponentActivity() {
         }
         root.addView(overlayView)
 
+        vodView = ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            visibility = View.GONE
+            setContent {
+                val ui = vodUi
+                if (controlsVisible && ui != null) TvCanvas {
+                    TiptvTheme(transparent = true) {
+                        VodControls(
+                            ui = ui,
+                            onSeekBy = { seekBy(it) },
+                            onSeekTo = { seekTo(it) },
+                            onPlayPause = ::togglePlay,
+                            onNext = ::playNext,
+                            onTracks = {
+                                hideControls()
+                                showPanel()
+                            },
+                            onSpeed = ::cycleSpeed,
+                            onBackgroundTap = ::hideControls,
+                        )
+                    }
+                }
+            }
+        }
+        root.addView(vodView)
+        // Touch screens: tapping the video shows the movie / episode controls.
+        root.setOnClickListener { if (!live && !panelOpen) showControls() }
+
         panelView = ComposeView(this).apply {
             layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
             visibility = View.GONE
@@ -369,6 +413,7 @@ class PlayerActivity : ComponentActivity() {
                             onNudge = ::nudgeTiming,
                             onAutoSync = ::restartAutoSync,
                             onResetTiming = ::resetTiming,
+                            onSelectAudio = ::onAudioSelect,
                         )
                     }
                 }
@@ -378,7 +423,7 @@ class PlayerActivity : ComponentActivity() {
 
         // Phones and tablets have no remote: put the remote-only actions on buttons that
         // appear together with the player controls.
-        if (isTouchDevice(this)) {
+        if (live && isTouchDevice(this)) {
             val bar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
@@ -396,17 +441,13 @@ class PlayerActivity : ComponentActivity() {
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
                 setOnClickListener { onClick() }
             }
-            if (live) {
-                bar.addView(button("Guide") { showOverlay() })
-                bar.addView(button("▲ Channel") {
-                    playChannel(if (catchupProgram != null) Playback.channelIndex else Playback.channelIndex - 1)
-                })
-                bar.addView(button("▼ Channel") {
-                    playChannel(if (catchupProgram != null) Playback.channelIndex else Playback.channelIndex + 1)
-                })
-            } else {
-                bar.addView(button("Subtitles") { showPanel() })
-            }
+            bar.addView(button("Guide") { showOverlay() })
+            bar.addView(button("▲ Channel") {
+                playChannel(if (catchupProgram != null) Playback.channelIndex else Playback.channelIndex - 1)
+            })
+            bar.addView(button("▼ Channel") {
+                playChannel(if (catchupProgram != null) Playback.channelIndex else Playback.channelIndex + 1)
+            })
             root.addView(bar)
             playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                 bar.visibility = if (overlayOpen || panelOpen) View.GONE else v
@@ -816,6 +857,116 @@ class PlayerActivity : ComponentActivity() {
         status("This audio is played by your TV's own decoder – subtitle auto-sync is off for it", 5000)
     }
 
+    // ------------------------------------------------------------------ movie / episode controls
+
+    private fun showControls() {
+        if (live || panelOpen) return
+        handler.removeCallbacks(hideInfo)
+        infoBox.visibility = View.GONE
+        updateVodUi()
+        vodView.visibility = View.VISIBLE
+        if (!controlsVisible) {
+            controlsVisible = true
+            vodView.requestFocus()
+            handler.removeCallbacks(vodUiTick)
+            handler.postDelayed(vodUiTick, 500)
+        }
+        scheduleHideControls()
+    }
+
+    private fun hideControls() {
+        handler.removeCallbacks(hideControlsRunnable)
+        handler.removeCallbacks(vodUiTick)
+        if (!controlsVisible) return
+        controlsVisible = false
+        vodView.visibility = View.GONE
+        playerView.requestFocus()
+    }
+
+    /** Controls hide after a few seconds without a key press — but stay up while paused. */
+    private fun scheduleHideControls() {
+        handler.removeCallbacks(hideControlsRunnable)
+        if (controlsVisible && player.playWhenReady) handler.postDelayed(hideControlsRunnable, 5000)
+    }
+
+    private fun updateVodUi() {
+        val item = current ?: return
+        val dur = player.duration.let { if (it == C.TIME_UNSET || it < 0) 0L else it }
+        val next = Playback.queue.getOrNull(Playback.queueIndex + 1)
+        vodUi = VodUi(
+            title = item.title,
+            subtitle = item.subtitle,
+            positionMs = player.currentPosition,
+            durationMs = dur,
+            bufferedMs = player.bufferedPosition,
+            playing = player.playWhenReady,
+            speed = player.playbackParameters.speed,
+            nextLabel = next?.let { it.subtitle?.ifBlank { null } ?: it.title },
+        )
+    }
+
+    private fun seekBy(deltaMs: Long) {
+        val dur = player.duration.let { if (it == C.TIME_UNSET || it < 0) Long.MAX_VALUE else it }
+        player.seekTo((player.currentPosition + deltaMs).coerceIn(0, dur))
+        updateVodUi()
+        scheduleHideControls()
+    }
+
+    private fun seekTo(ms: Long) {
+        player.seekTo(ms.coerceAtLeast(0))
+        updateVodUi()
+        scheduleHideControls()
+    }
+
+    private fun togglePlay() {
+        if (player.playWhenReady) player.pause() else player.play()
+        updateVodUi()
+        scheduleHideControls()
+    }
+
+    private fun playNext() {
+        if (Playback.queueIndex + 1 >= Playback.queue.size) return
+        saveProgress()
+        if (startReported) reportProgress(PlayState.STOPPED)
+        hideControls()
+        playQueueItem(Playback.queueIndex + 1, resume = true)
+    }
+
+    private fun cycleSpeed() {
+        val speeds = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        val i = speeds.indexOfFirst { it == player.playbackParameters.speed }
+        player.setPlaybackSpeed(speeds[(i + 1) % speeds.size])
+        updateVodUi()
+        scheduleHideControls()
+    }
+
+    private fun onAudioSelect(id: String) {
+        val (gi, ti) = id.split(':').map { it.toInt() }
+        val g = player.currentTracks.groups.getOrNull(gi) ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, ti))
+            .build()
+        hidePanel()
+    }
+
+    private fun audioDescription(f: androidx.media3.common.Format): String? = listOfNotNull(
+        when (f.channelCount) {
+            1 -> "Mono"
+            2 -> "Stereo"
+            6 -> "5.1"
+            8 -> "7.1"
+            else -> null
+        },
+        when (f.sampleMimeType) {
+            MimeTypes.AUDIO_AC3 -> "Dolby Digital"
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "Dolby Digital Plus"
+            MimeTypes.AUDIO_TRUEHD -> "Dolby TrueHD"
+            MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "DTS"
+            MimeTypes.AUDIO_AAC -> "AAC"
+            else -> null
+        },
+    ).joinToString(" · ").ifBlank { null }
+
     // ------------------------------------------------------------------ subtitle menu
 
     private fun showPanel() {
@@ -857,7 +1008,23 @@ class PlayerActivity : ComponentActivity() {
             options += SubOption(s.id, s.label, listOfNotNull("Downloaded", languageName(s.language)).joinToString(" · "))
             if (activeExt === s) selected = s.id
         }
-        return SubPanelState(options, selected, activeExt != null, timing, syncStatus.ifBlank { idleSyncStatus() })
+        val audio = ArrayList<SubOption>()
+        var selectedAudio: String? = null
+        player.currentTracks.groups.forEachIndexed { gi, g ->
+            if (g.type != C.TRACK_TYPE_AUDIO) return@forEachIndexed
+            for (ti in 0 until g.length) {
+                if (!g.isTrackSupported(ti)) continue
+                val f = g.getTrackFormat(ti)
+                val id = "$gi:$ti"
+                audio += SubOption(id, f.label ?: languageName(f.language) ?: "Track ${audio.size + 1}", audioDescription(f))
+                if (g.isTrackSelected(ti)) selectedAudio = id
+            }
+        }
+        return SubPanelState(
+            options, selected, activeExt != null, timing, syncStatus.ifBlank { idleSyncStatus() },
+            audioOptions = audio,
+            selectedAudio = selectedAudio,
+        )
     }
 
     private fun onPanelSelect(id: String) {
@@ -1029,13 +1196,68 @@ class PlayerActivity : ComponentActivity() {
         if (overlayOpen || panelOpen) return super.dispatchKeyEvent(event)
         if (!live) {
             val down = event.action == KeyEvent.ACTION_DOWN
+            val first = down && event.repeatCount == 0
             when (event.keyCode) {
                 KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MENU -> {
-                    if (down && event.repeatCount == 0) showPanel()
+                    if (first) {
+                        hideControls()
+                        showPanel()
+                    }
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_DOWN -> if (!playerView.isControllerFullyVisible) {
-                    if (down && event.repeatCount == 0) showPanel()
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    if (first) {
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> player.play()
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> player.pause()
+                            else -> togglePlay()
+                        }
+                        showControls()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    if (down) { seekBy(30_000); showControls() }
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    if (down) { seekBy(-30_000); showControls() }
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    if (first) playNext()
+                    return true
+                }
+            }
+            if (controlsVisible) {
+                // The controls handle their own keys; any key keeps them up a bit longer.
+                if (down) scheduleHideControls()
+                return super.dispatchKeyEvent(event)
+            }
+            val step = when {
+                event.repeatCount >= 12 -> 60_000L
+                event.repeatCount >= 4 -> 30_000L
+                else -> 10_000L
+            }
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (first) showPanel()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (down) { seekBy(-step); showControls() }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (down) { seekBy(step); showControls() }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (first) { togglePlay(); showControls() }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_INFO -> {
+                    if (first) showControls()
                     return true
                 }
             }
@@ -1156,7 +1378,7 @@ class PlayerActivity : ComponentActivity() {
 
         infoTitle.text = item.title
         infoSub.text = item.subtitle ?: ""
-        infoEpg.text = "▼  subtitles & timing"
+        infoEpg.text = "OK  controls   ·   ◀ ▶  skip 10 s   ·   ▼  audio & subtitles"
         infoEpg.visibility = View.VISIBLE
         infoBox.visibility = View.VISIBLE
         handler.removeCallbacks(hideInfo)

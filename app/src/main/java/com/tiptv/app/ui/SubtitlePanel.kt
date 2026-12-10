@@ -59,6 +59,8 @@ data class SubPanelState(
     val timingEditable: Boolean,
     val timing: SubTiming,
     val syncStatus: String,
+    val audioOptions: List<SubOption> = emptyList(),
+    val selectedAudio: String? = null,
 )
 
 fun formatOffset(ms: Long): String {
@@ -78,6 +80,7 @@ fun SubtitlePanel(
     onNudge: (Long) -> Unit,
     onAutoSync: () -> Unit,
     onResetTiming: () -> Unit,
+    onSelectAudio: (String) -> Unit = {},
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -99,6 +102,22 @@ fun SubtitlePanel(
             contentPadding = PaddingValues(top = 32.dp, bottom = 32.dp, start = 16.dp, end = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (state.audioOptions.size > 1) {
+                item {
+                    Text("Audio", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(8.dp))
+                }
+                items(state.audioOptions, key = { "a:" + it.id }) { o ->
+                    PanelRow(
+                        label = o.label,
+                        detail = o.detail,
+                        icon = if (o.id == state.selectedAudio) Icons.Rounded.Check else null,
+                        modifier = Modifier,
+                        onClick = { onSelectAudio(o.id) },
+                    )
+                }
+                item { Spacer(Modifier.height(16.dp)) }
+            }
             item {
                 Text("Subtitles", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
