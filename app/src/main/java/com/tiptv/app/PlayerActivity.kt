@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.Html
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -25,12 +27,13 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -41,11 +44,21 @@ import androidx.media3.ui.SubtitleView
 import com.tiptv.app.data.Http
 import com.tiptv.app.data.MediaKind
 import com.tiptv.app.data.Catchup
+import com.tiptv.app.data.MimeTypesCompat
 import com.tiptv.app.data.OpenSubtitles
 import com.tiptv.app.data.PlayState
 import com.tiptv.app.data.Program
+import com.tiptv.app.data.SpeechTrack
+import com.tiptv.app.data.SubCue
+import com.tiptv.app.data.SubTiming
+import com.tiptv.app.data.SubtitleParser
+import com.tiptv.app.data.SubtitleSyncSolver
 import com.tiptv.app.ui.PlayerGuideOverlay
+import com.tiptv.app.ui.SubOption
+import com.tiptv.app.ui.SubPanelState
+import com.tiptv.app.ui.SubtitlePanel
 import com.tiptv.app.ui.TiptvTheme
+import com.tiptv.app.ui.formatOffset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -64,6 +77,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Full-screen player.
@@ -115,6 +131,49 @@ class PlayerActivity : ComponentActivity() {
     private var autoSubTried = false
     private var finished = false
 
+    // ---- downloaded subtitles, drawn by us so their timing can be shifted on the fly
+    private class ExtSub(val id: String, val label: String, val language: String?, val cues: List<SubCue>)
+
+    private lateinit var extSubView: SubtitleView
+    private lateinit var panelView: ComposeView
+    private var panelOpen by mutableStateOf(false)
+    private var panelState by mutableStateOf<SubPanelState?>(null)
+    private var extSubs: List<ExtSub> = emptyList()
+    private var activeExt: ExtSub? = null
+    private var shownCues: List<SubCue> = emptyList()
+    private var extLoaded = false
+    private var tracksSeen = false
+    private var subsDecided = false
+
+    // ---- auto-sync
+    private val speech = SpeechTrack()
+    private var renderers: SyncRenderersFactory? = null
+    private val syncSink: SyncAudioSink? get() = renderers?.sink
+    /** Decode Dolby / DTS in the app (no passthrough) so the sync can hear it. */
+    private var decodeAudio = false
+    private var timing = SubTiming()
+    private var manualTiming = false
+    private var syncStatus = ""
+    private var lastSync: SubtitleSyncSolver.Result? = null
+    private var nextSolveAt = 90
+    private var solving = false
+    private val offsetEstimates = ArrayList<Long>()
+    private var offsetMismatch = 0
+
+    private val subTick = object : Runnable {
+        override fun run() {
+            drawExtCues()
+            if (activeExt != null) handler.postDelayed(this, 50)
+        }
+    }
+    private val syncTick = object : Runnable {
+        override fun run() {
+            measureAudioOffset()
+            maybeSolve()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -162,7 +221,11 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onTracksChanged(tracks: Tracks) {
-            if (!live) maybeFetchSubtitles(tracks)
+            if (live || tracks.isEmpty) return
+            if (checkAudioSupport(tracks)) return
+            tracksSeen = true
+            autoChooseSubtitles()
+            refreshPanel()
         }
     }
 
@@ -174,6 +237,7 @@ class PlayerActivity : ComponentActivity() {
             finish()
             return
         }
+        decodeAudio = !live && Store.autoSyncSubs
         buildUi()
         buildPlayer()
 
@@ -184,12 +248,14 @@ class PlayerActivity : ComponentActivity() {
         } else {
             playQueueItem(Playback.queueIndex, resume = intent.getBooleanExtra(EXTRA_RESUME, true))
             handler.postDelayed(progressTick, 10_000)
+            handler.postDelayed(syncTick, 1000)
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     overlayOpen -> hideOverlay()
+                    panelOpen -> hidePanel()
                     playerView.isControllerFullyVisible -> playerView.hideController()
                     else -> finish()
                 }
@@ -214,7 +280,8 @@ class PlayerActivity : ComponentActivity() {
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
             setControllerShowTimeoutMs(4000)
             setControllerAutoShow(!live)
-            setShowSubtitleButton(true)
+            // Movies and episodes use our own subtitle menu (▼), which also has the timing controls.
+            setShowSubtitleButton(live)
             if (live) {
                 setShowFastForwardButton(false)
                 setShowRewindButton(false)
@@ -229,6 +296,10 @@ class PlayerActivity : ComponentActivity() {
             keepScreenOn = true
         }
         root.addView(playerView)
+        extSubView = SubtitleView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        }
+        root.addView(extSubView)
         applySubtitleStyle()
 
         infoBox = LinearLayout(this).apply {
@@ -283,6 +354,26 @@ class PlayerActivity : ComponentActivity() {
         }
         root.addView(overlayView)
 
+        panelView = ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            visibility = View.GONE
+            setContent {
+                val s = panelState
+                if (panelOpen && s != null) {
+                    TiptvTheme(transparent = true) {
+                        SubtitlePanel(
+                            state = s,
+                            onSelect = ::onPanelSelect,
+                            onNudge = ::nudgeTiming,
+                            onAutoSync = ::restartAutoSync,
+                            onResetTiming = ::resetTiming,
+                        )
+                    }
+                }
+            }
+        }
+        root.addView(panelView)
+
         setContentView(root)
         playerView.requestFocus()
     }
@@ -315,10 +406,14 @@ class PlayerActivity : ComponentActivity() {
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
             .setConstantBitrateSeekingEnabled(true)
-        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
-        player = ExoPlayer.Builder(this, renderers)
+        val factory = SyncRenderersFactory(this, decodeAudio, speech)
+        factory.setEnableDecoderFallback(true)
+        renderers = factory
+        player = ExoPlayer.Builder(this, factory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, extractors))
             .build()
+        // Even with passthrough allowed, AAC/MP3 audio is decoded in the app and can be listened to.
+        factory.sink?.enabled = !live && Store.autoSyncSubs
         player.playWhenReady = true
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setPreferredTextLanguage(Store.subLang)
@@ -358,34 +453,51 @@ class PlayerActivity : ComponentActivity() {
             .build()
 
     private fun applySubtitleStyle() {
-        val sv = playerView.subtitleView ?: return
         val scale = floatArrayOf(0.8f, 1f, 1.3f, 1.6f)[Store.subSize.coerceIn(0, 3)]
-        sv.setApplyEmbeddedStyles(false)
-        sv.setApplyEmbeddedFontSizes(false)
-        sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
         val (background, edge) = when (Store.subStyle) {
             "box" -> 0xB3000000.toInt() to CaptionStyleCompat.EDGE_TYPE_NONE
             "shadow" -> Color.TRANSPARENT to CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
             else -> Color.TRANSPARENT to CaptionStyleCompat.EDGE_TYPE_OUTLINE
         }
-        sv.setStyle(CaptionStyleCompat(Color.WHITE, background, Color.TRANSPARENT, edge, Color.BLACK, null))
+        listOfNotNull(playerView.subtitleView, extSubView).forEach { sv ->
+            sv.setApplyEmbeddedStyles(false)
+            sv.setApplyEmbeddedFontSizes(false)
+            sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+            sv.setStyle(CaptionStyleCompat(Color.WHITE, background, Color.TRANSPARENT, edge, Color.BLACK, null))
+        }
     }
 
-    /** Subtitles stored on Plex / Jellyfin, plus the OpenSubtitles file picked for this item. */
-    private suspend fun externalSubtitles(item: VodItem): List<MediaItem.SubtitleConfiguration> {
-        val out = ArrayList<MediaItem.SubtitleConfiguration>()
-        Repo.serverSubtitles(item).forEach {
-            out += subtitleConfig(it.url, it.mimeType, it.language, it.label, preferred = false)
-        }
+    /**
+     * Downloads the OpenSubtitles file picked for this item and the subtitle files on Plex / Jellyfin.
+     * Files we can read are drawn by us (so their timing can be fixed); anything else goes to the player.
+     */
+    private suspend fun loadExternalSubtitles(item: VodItem): Pair<List<ExtSub>, List<MediaItem.SubtitleConfiguration>> {
+        val parsed = ArrayList<ExtSub>()
+        val fallback = ArrayList<MediaItem.SubtitleConfiguration>()
         Store.subtitleChoices[item.key]?.let { c ->
-            val link = runCatching { withContext(Dispatchers.IO) { OpenSubtitles.downloadLink(c.fileId) } }.getOrNull()
-            if (link != null) {
-                out += subtitleConfig(link, MimeTypes.APPLICATION_SUBRIP, c.language, "OpenSubtitles · ${c.label}", preferred = true)
+            val cues = runCatching {
+                withContext(Dispatchers.IO) {
+                    SubtitleParser.parse(Http.getString(OpenSubtitles.downloadLink(c.fileId)), MimeTypesCompat.SUBRIP)
+                }
+            }.getOrNull()
+            if (!cues.isNullOrEmpty()) {
+                parsed += ExtSub("os:${c.fileId}", "OpenSubtitles · ${c.label}", c.language, cues)
             } else {
                 status("Couldn't download the chosen subtitles", 4000)
             }
         }
-        return out
+        val server = runCatching { Repo.serverSubtitles(item) }.getOrDefault(emptyList())
+        for (s in server) {
+            val cues = if (s.mimeType == MimeTypesCompat.TTML) null else runCatching {
+                withContext(Dispatchers.IO) { SubtitleParser.parse(Http.getString(s.url), s.mimeType) }
+            }.getOrNull()
+            if (!cues.isNullOrEmpty()) {
+                parsed += ExtSub("srv:${s.label}|${s.language}", s.label, s.language, cues)
+            } else {
+                fallback += subtitleConfig(s.url, s.mimeType, s.language, s.label, preferred = false)
+            }
+        }
+        return parsed to fallback
     }
 
     private fun sameLanguage(a: String?, b: String?): Boolean {
@@ -394,41 +506,345 @@ class PlayerActivity : ComponentActivity() {
         return x.equals(y, ignoreCase = true)
     }
 
-    /** If the video has no subtitles in the preferred language, fetch the best match from OpenSubtitles. */
-    private fun maybeFetchSubtitles(tracks: Tracks) {
+    private fun languageName(code: String?): String? =
+        code?.takeIf { it.isNotBlank() && it != "und" }?.let { Locale(it).getDisplayLanguage(Locale.getDefault()).ifBlank { it } }
+
+    /**
+     * Once both the video's own tracks and the downloaded files are known, pick what to show:
+     * the file picked for this item, else an embedded track in the preferred language,
+     * else a downloaded file in that language, else fetch one from OpenSubtitles.
+     */
+    private fun autoChooseSubtitles() {
+        if (subsDecided || !extLoaded || !tracksSeen) return
         val item = current ?: return
-        if (autoSubTried || tracks.isEmpty) return
-        if (!Store.subtitlesOn || !Store.osAuto || !OpenSubtitles.enabled) return
-        if (Store.subtitleChoices.containsKey(item.key)) return
+        subsDecided = true
+        Store.subtitleChoices[item.key]?.let { c ->
+            extSubs.firstOrNull { it.id == "os:${c.fileId}" }?.let {
+                activateExt(it)
+                return
+            }
+        }
+        if (!Store.subtitlesOn) return
+        val lang = Store.subLang
+        val embedded = player.currentTracks.groups.any { g ->
+            g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i -> g.isTrackSupported(i) && sameLanguage(g.getTrackFormat(i).language, lang) }
+        }
+        if (embedded) return // the player has already picked it
+        extSubs.firstOrNull { sameLanguage(it.language, lang) }?.let {
+            activateExt(it)
+            return
+        }
+        maybeFetchSubtitles(item)
+    }
+
+    /** No subtitles in the preferred language: fetch the best match from OpenSubtitles. */
+    private fun maybeFetchSubtitles(item: VodItem) {
+        if (autoSubTried || !Store.osAuto || !OpenSubtitles.enabled) return
         autoSubTried = true
         val lang = Store.subLang
-        val has = tracks.groups.any { g ->
-            g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i -> sameLanguage(g.getTrackFormat(i).language, lang) }
-        }
-        if (has) return
         scope.launch {
             val found = withContext(Dispatchers.IO) {
                 runCatching {
                     val tmdb = item.tmdbId ?: Repo.tmdbId(item.title, item.kind == MediaKind.EPISODE, item.year)
                     val query = SubtitleQuery(item.title, item.year, item.season, item.episode)
                     val best = OpenSubtitles.search(query, lang, tmdb).firstOrNull() ?: return@runCatching null
-                    best to OpenSubtitles.downloadLink(best.fileId)
+                    val cues = SubtitleParser.parse(Http.getString(OpenSubtitles.downloadLink(best.fileId)), MimeTypesCompat.SUBRIP)
+                    if (cues.isEmpty()) null else ExtSub("os:${best.fileId}", "OpenSubtitles · ${best.release}", best.language, cues)
                 }.getOrNull()
             }
             if (found == null || current !== item || finished) return@launch
-            val (result, link) = found
-            val existing = player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty()
-            val pos = player.currentPosition
-            player.setMediaItem(
-                mediaItem(
-                    item.url, item.title, item.image,
-                    existing + subtitleConfig(link, MimeTypes.APPLICATION_SUBRIP, result.language, "OpenSubtitles · ${result.release}", preferred = true),
-                ),
-                pos,
+            extSubs = extSubs + found
+            if (activeExt == null) {
+                activateExt(found)
+                status("Subtitles added from OpenSubtitles", 3000)
+            }
+            refreshPanel()
+        }
+    }
+
+    private fun timingKey(sub: ExtSub) = "${current?.key}|${sub.id}"
+
+    /** Shows a downloaded subtitle file (drawn by us) instead of the video's own tracks. */
+    private fun activateExt(sub: ExtSub) {
+        activeExt = sub
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+        val saved = Store.subTiming(timingKey(sub))
+        lastSync = null
+        if (saved != null) {
+            timing = SubTiming(saved.offsetMs, saved.scale)
+            manualTiming = true // don't second-guess a timing that was already found or set
+            syncStatus = if (saved.manual) "Timing set by hand" else "Synced earlier: ${formatOffset(saved.offsetMs)}"
+        } else {
+            timing = SubTiming()
+            manualTiming = false
+            nextSolveAt = 90
+            syncStatus = idleSyncStatus()
+        }
+        shownCues = emptyList()
+        handler.removeCallbacks(subTick)
+        handler.post(subTick)
+    }
+
+    private fun deactivateExt() {
+        activeExt = null
+        handler.removeCallbacks(subTick)
+        shownCues = emptyList()
+        if (::extSubView.isInitialized) extSubView.setCues(emptyList())
+    }
+
+    private fun idleSyncStatus(): String = when {
+        !Store.autoSyncSubs -> "Auto-sync is off (Settings → Subtitles). Use ◀ ▶ above."
+        else -> "Auto-sync is listening to the dialogue – usually ready after 2–3 minutes."
+    }
+
+    /** Draws the downloaded subtitle lines for the current position, shifted by [timing]. */
+    private fun drawExtCues() {
+        val sub = activeExt ?: return
+        val t = timing.toFile(player.currentPosition)
+        val cues = sub.cues
+        // Last line that started at or before t, then look back for overlapping lines.
+        var lo = 0
+        var hi = cues.size - 1
+        var last = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (cues[mid].startMs <= t) {
+                last = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        val now = ArrayList<SubCue>(2)
+        var i = last
+        while (i >= 0 && i > last - 10) {
+            if (cues[i].endMs > t) now.add(0, cues[i])
+            i--
+        }
+        if (now == shownCues) return
+        shownCues = now
+        extSubView.setCues(now.map { c ->
+            @Suppress("DEPRECATION")
+            val text = Html.fromHtml(c.text.replace("\n", "<br>"), Html.FROM_HTML_MODE_LEGACY)
+            Cue.Builder().setText(text).build()
+        })
+    }
+
+    // ------------------------------------------------------------------ auto-sync
+
+    /**
+     * Works out how the audio sink's clock relates to the video's position, so the sink can file
+     * what it hears under the right media time. Checked every second; it only changes with a new video.
+     */
+    private fun measureAudioOffset() {
+        val sink = syncSink ?: return
+        if (live || !player.isPlaying) return
+        val (posUs, at) = sink.lastPosition() ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - at > 200) return
+        val est = posUs + ((now - at) * 1000 * player.playbackParameters.speed).toLong() - player.currentPosition * 1000
+        offsetEstimates += est
+        if (offsetEstimates.size > 5) offsetEstimates.removeAt(0)
+        if (offsetEstimates.size < 3) return
+        val median = offsetEstimates.sorted()[offsetEstimates.size / 2]
+        val known = sink.timeOffsetUs
+        if (known == SyncAudioSink.UNKNOWN) {
+            if (offsetEstimates.all { abs(it - median) < 40_000 }) sink.timeOffsetUs = median
+        } else if (abs(median - known) > 250_000) {
+            if (++offsetMismatch >= 3) {
+                sink.timeOffsetUs = median
+                offsetMismatch = 0
+            }
+        } else {
+            offsetMismatch = 0
+        }
+    }
+
+    private fun maybeSolve() {
+        val sub = activeExt ?: return
+        if (!Store.autoSyncSubs || manualTiming || solving) return
+        val sink = syncSink ?: return
+        if (!player.isPlaying) return
+        if (!sink.hearsPcm) {
+            setSyncStatus("This audio goes straight to your TV/soundbar, so auto-sync can't hear it. Use ◀ ▶ above.")
+            return
+        }
+        val heard = speech.knownSeconds
+        if (heard > 1_500 && lastSync != null) return // 25 minutes heard: good enough
+        if (heard < max(nextSolveAt, 60)) {
+            if (lastSync == null && heard > 0) {
+                setSyncStatus("Listening to the dialogue… ${heard}s heard. Usually ready after 2–3 minutes.")
+            }
+            return
+        }
+        solving = true
+        val cues = sub.cues
+        val energy = speech.snapshot()
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { runCatching { SubtitleSyncSolver.solve(cues, energy) }.getOrNull() }
+            solving = false
+            if (activeExt !== sub || manualTiming) return@launch
+            if (r == null) {
+                nextSolveAt = heard + 60
+                if (lastSync == null) setSyncStatus("No clear match yet after ${heard / 60} min – still listening. Use ◀ ▶ if needed.")
+                return@launch
+            }
+            nextSolveAt = max(heard * 2, heard + 180)
+            val prev = lastSync
+            lastSync = r
+            val moved = abs(r.timing.offsetMs - timing.offsetMs)
+            if (prev == null || ((moved > 80 || r.timing.scale != timing.scale) && r.confidence >= prev.confidence * 0.8)) {
+                val big = prev == null || moved > 300 || r.timing.scale != timing.scale
+                timing = r.timing
+                Store.setSubTiming(timingKey(sub), Store.SavedTiming(timing.offsetMs, timing.scale, manual = false))
+                if (big) status("Subtitles synced (${formatOffset(timing.offsetMs)})", 3000)
+            }
+            setSyncStatus(
+                "Synced automatically: ${formatOffset(timing.offsetMs)}" +
+                    (if (timing.scale != 1.0) ", speed corrected" else "") +
+                    " · checks again as you watch"
             )
+        }
+    }
+
+    private fun setSyncStatus(text: String) {
+        if (syncStatus == text) return
+        syncStatus = text
+        refreshPanel()
+    }
+
+    private fun nudgeTiming(deltaMs: Long) {
+        val sub = activeExt ?: return
+        timing = timing.copy(offsetMs = (timing.offsetMs + deltaMs).coerceIn(-600_000, 600_000))
+        manualTiming = true
+        Store.setSubTiming(timingKey(sub), Store.SavedTiming(timing.offsetMs, timing.scale, manual = true))
+        syncStatus = "Timing set by hand"
+        refreshPanel()
+    }
+
+    private fun restartAutoSync() {
+        val sub = activeExt ?: return
+        Store.setSubTiming(timingKey(sub), null)
+        manualTiming = false
+        lastSync = null
+        nextSolveAt = 0
+        syncStatus = if (Store.autoSyncSubs) "Matching to the dialogue…" else idleSyncStatus()
+        refreshPanel()
+        maybeSolve()
+    }
+
+    private fun resetTiming() {
+        val sub = activeExt ?: return
+        timing = SubTiming()
+        manualTiming = true
+        Store.setSubTiming(timingKey(sub), Store.SavedTiming(0, 1.0, manual = true))
+        syncStatus = "Original timing"
+        refreshPanel()
+    }
+
+    /**
+     * With in-app decoding forced on, a Dolby/DTS track this TV can't decode in software would play
+     * silently. In that case rebuild the player with passthrough allowed. Returns true if it did.
+     */
+    private fun checkAudioSupport(tracks: Tracks): Boolean {
+        if (!decodeAudio) return false
+        val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (audio.isEmpty() || audio.any { it.isSupported }) return false
+        decodeAudio = false
+        // Not from inside the player's own listener callback.
+        handler.post { rebuildWithPassthrough() }
+        return true
+    }
+
+    private fun rebuildWithPassthrough() {
+        if (finished || isDestroyed) return
+        val params = player.trackSelectionParameters
+        val item = player.currentMediaItem
+        val pos = player.currentPosition
+        player.removeListener(listener)
+        player.release()
+        buildPlayer()
+        player.trackSelectionParameters = params
+        if (item != null) {
+            player.setMediaItem(item, pos)
             player.prepare()
             player.play()
-            status("Subtitles added from OpenSubtitles", 3000)
+        }
+        speech.clear()
+        offsetEstimates.clear()
+        status("This audio is played by your TV's own decoder – subtitle auto-sync is off for it", 5000)
+    }
+
+    // ------------------------------------------------------------------ subtitle menu
+
+    private fun showPanel() {
+        if (live) return
+        handler.removeCallbacks(hideInfo)
+        infoBox.visibility = View.GONE
+        playerView.hideController()
+        panelState = buildPanelState()
+        panelView.visibility = View.VISIBLE
+        panelOpen = true
+    }
+
+    private fun hidePanel() {
+        panelOpen = false
+        panelView.visibility = View.GONE
+        playerView.requestFocus()
+    }
+
+    private fun refreshPanel() {
+        if (panelOpen) panelState = buildPanelState()
+    }
+
+    private fun buildPanelState(): SubPanelState {
+        val options = arrayListOf(SubOption("off", "Off"))
+        var selected = "off"
+        val textOn = C.TRACK_TYPE_TEXT !in player.trackSelectionParameters.disabledTrackTypes
+        player.currentTracks.groups.forEachIndexed { gi, g ->
+            if (g.type != C.TRACK_TYPE_TEXT) return@forEachIndexed
+            for (ti in 0 until g.length) {
+                if (!g.isTrackSupported(ti)) continue
+                val f = g.getTrackFormat(ti)
+                val lang = languageName(f.language)
+                val id = "emb:$gi:$ti"
+                options += SubOption(id, f.label ?: lang ?: "Track ${options.size}", listOfNotNull("In the video", lang.takeIf { f.label != null }).joinToString(" · "))
+                if (activeExt == null && textOn && g.isTrackSelected(ti)) selected = id
+            }
+        }
+        extSubs.forEach { s ->
+            options += SubOption(s.id, s.label, listOfNotNull("Downloaded", languageName(s.language)).joinToString(" · "))
+            if (activeExt === s) selected = s.id
+        }
+        return SubPanelState(options, selected, activeExt != null, timing, syncStatus.ifBlank { idleSyncStatus() })
+    }
+
+    private fun onPanelSelect(id: String) {
+        when {
+            id == "off" -> {
+                deactivateExt()
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+                hidePanel()
+            }
+            id.startsWith("emb:") -> {
+                val (gi, ti) = id.removePrefix("emb:").split(':').map { it.toInt() }
+                val g = player.currentTracks.groups.getOrNull(gi) ?: return
+                deactivateExt()
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, ti))
+                    .build()
+                hidePanel()
+            }
+            else -> {
+                val sub = extSubs.firstOrNull { it.id == id } ?: return
+                if (activeExt !== sub) activateExt(sub)
+                refreshPanel() // stay open so the timing can be adjusted
+            }
         }
     }
 
@@ -571,7 +987,20 @@ class PlayerActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The overlay guide handles its own keys; Back is handled by the back callback.
-        if (overlayOpen) return super.dispatchKeyEvent(event)
+        if (overlayOpen || panelOpen) return super.dispatchKeyEvent(event)
+        if (!live) {
+            val down = event.action == KeyEvent.ACTION_DOWN
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MENU -> {
+                    if (down && event.repeatCount == 0) showPanel()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (!playerView.isControllerFullyVisible) {
+                    if (down && event.repeatCount == 0) showPanel()
+                    return true
+                }
+            }
+        }
         if (live && !playerView.isControllerFullyVisible) {
             val down = event.action == KeyEvent.ACTION_DOWN
             val watchingCatchup = catchupProgram != null
@@ -637,27 +1066,59 @@ class PlayerActivity : ComponentActivity() {
         val saved = if (resume) Store.watchEntry(item.key) else null
         val start = if (saved != null && Store.isResumable(saved)) saved.position else 0L
 
-        // A subtitle picked for this item turns subtitles on for it even if they're off by default.
+        // Fresh subtitle and sync state for this video.
+        deactivateExt()
+        extSubs = emptyList()
+        extLoaded = false
+        tracksSeen = false
+        subsDecided = false
+        timing = SubTiming()
+        manualTiming = false
+        lastSync = null
+        syncStatus = ""
+        nextSolveAt = 90
+        speech.clear()
+        offsetEstimates.clear()
+        offsetMismatch = 0
+        syncSink?.timeOffsetUs = SyncAudioSink.UNKNOWN
+
+        // A subtitle file picked for this item is drawn by us; otherwise the player shows an
+        // embedded track in the preferred language when subtitles are on.
         val choice = Store.subtitleChoices[item.key]
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setPreferredTextLanguage(choice?.language?.ifBlank { null } ?: Store.subLang)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !(Store.subtitlesOn || choice != null))
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setPreferredTextLanguage(Store.subLang)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Store.subtitlesOn || choice != null)
             .build()
 
         player.stop()
         status(LOADING)
+        player.setMediaItem(mediaItem(item.url, item.title, item.image), start)
+        player.prepare()
+        player.play()
+
         itemJob?.cancel()
         itemJob = scope.launch {
-            val subs = withTimeoutOrNull(6_000) { externalSubtitles(item) } ?: emptyList()
+            val (parsed, fallback) = withTimeoutOrNull(20_000) { loadExternalSubtitles(item) }
+                ?: (emptyList<ExtSub>() to emptyList())
             if (current !== item) return@launch
-            player.setMediaItem(mediaItem(item.url, item.title, item.image, subs), start)
-            player.prepare()
-            player.play()
+            extSubs = parsed
+            if (fallback.isNotEmpty()) {
+                // Formats we can't draw ourselves go to the player (no timing controls for those).
+                val pos = player.currentPosition
+                player.setMediaItem(mediaItem(item.url, item.title, item.image, fallback), pos)
+                player.prepare()
+                player.play()
+            }
+            extLoaded = true
+            autoChooseSubtitles()
+            refreshPanel()
         }
 
         infoTitle.text = item.title
         infoSub.text = item.subtitle ?: ""
-        infoEpg.visibility = View.GONE
+        infoEpg.text = "▼  subtitles & timing"
+        infoEpg.visibility = View.VISIBLE
         infoBox.visibility = View.VISIBLE
         handler.removeCallbacks(hideInfo)
         handler.postDelayed(hideInfo, 4000)

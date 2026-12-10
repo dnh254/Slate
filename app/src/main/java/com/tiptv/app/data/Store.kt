@@ -50,6 +50,13 @@ object Store {
 
     data class SubtitleChoice(val fileId: Long, val label: String, val language: String)
 
+    /** Line downloaded subtitles up with the dialogue automatically. */
+    var autoSyncSubs by mutableStateOf(true); private set
+    /** "watch key|subtitle id" -> timing that was found or set for it. */
+    private var subTimings: Map<String, SavedTiming> = emptyMap()
+
+    data class SavedTiming(val offsetMs: Long, val scale: Double, val manual: Boolean)
+
     val active: Playlist? get() = playlists.firstOrNull { it.id == activeId } ?: playlists.firstOrNull()
     private val prefix: String get() = (active?.id ?: "none") + "|"
 
@@ -80,6 +87,14 @@ object Store {
             o.keys().asSequence().mapNotNull { k ->
                 val c = o.optJSONObject(k) ?: return@mapNotNull null
                 k to SubtitleChoice(c.optLong("fileId"), c.optString("label"), c.optString("language"))
+            }.toMap()
+        }.getOrDefault(emptyMap())
+        autoSyncSubs = prefs.getBoolean("autoSyncSubs", true)
+        subTimings = runCatching {
+            val o = JSONObject(prefs.getString("subTimings", "{}") ?: "{}")
+            o.keys().asSequence().mapNotNull { k ->
+                val t = o.optJSONObject(k) ?: return@mapNotNull null
+                k to SavedTiming(t.optLong("offset"), t.optDouble("scale", 1.0), t.optBoolean("manual"))
             }.toMap()
         }.getOrDefault(emptyMap())
     }
@@ -251,6 +266,23 @@ object Store {
             o.put(k, JSONObject().put("fileId", c.fileId).put("label", c.label).put("language", c.language))
         }
         prefs.edit().putString("subChoices", o.toString()).apply()
+    }
+
+    fun updateAutoSyncSubs(value: Boolean) {
+        autoSyncSubs = value
+        prefs.edit().putBoolean("autoSyncSubs", value).apply()
+    }
+
+    fun subTiming(key: String): SavedTiming? = subTimings[key]
+
+    fun setSubTiming(key: String, timing: SavedTiming?) {
+        subTimings = if (timing == null) subTimings - key else (subTimings - key) + (key to timing)
+        val o = JSONObject()
+        // Keep the newest 500.
+        subTimings.entries.toList().takeLast(500).forEach { (k, t) ->
+            o.put(k, JSONObject().put("offset", t.offsetMs).put("scale", t.scale).put("manual", t.manual))
+        }
+        prefs.edit().putString("subTimings", o.toString()).apply()
     }
 
     // ---- serialization ----

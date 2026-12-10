@@ -71,8 +71,18 @@ Turn these on under **Settings → Add-ons**. Each one is optional.
 |---|---|---|
 | **Artwork & descriptions (TMDB)** | Adds missing posters (cards and detail pages), backdrops, episode thumbnails, plots, cast, director, runtime and ratings. It only fills gaps; artwork from your provider or server is kept. | A free API key from [themoviedb.org](https://www.themoviedb.org/settings/api). Either the v3 key or the v4 read-access token works. |
 | **Watch progress sync (Plex & Jellyfin)** | Sends your position to the server while you watch, marks items as watched when they finish, and reads the server's resume points and watched status. Something you start on your phone shows up in **Continue watching** on the TV, and the other way round. | Nothing. It's on by default. IPTV progress is always kept on the TV. |
-| **Subtitles** | Shows subtitles automatically in your language (embedded subtitle tracks, and subtitle files stored next to the video on Plex or Jellyfin). Lets you set text size (small to extra large) and style (outline, shadow or dark box). | Nothing. You can always pick a track from the player's CC button. |
+| **Subtitles** | Shows subtitles automatically in your language (embedded subtitle tracks, and subtitle files stored next to the video on Plex or Jellyfin). Lets you set text size (small to extra large) and style (outline, shadow or dark box). | Nothing. In a movie or episode, press ▼ to pick a track. |
 | **Subtitle downloads (OpenSubtitles)** | Finds subtitles for videos that have none. With **Fetch automatically** on, the player downloads the best match in your language. Or use the **Subtitles** button on a movie or show to choose a file yourself. | A free [opensubtitles.com](https://www.opensubtitles.com) account. Create an API consumer in your profile to get an API key. Signing in is optional and raises the daily download limit. |
+| **Subtitle auto-sync** | Lines downloaded subtitles (OpenSubtitles, Plex, Jellyfin files) up with the dialogue. It listens to the speech in the audio while you watch and, after about 2–3 minutes, shifts the subtitles to match. It also fixes the 23.976 / 24 / 25 fps speed mix-up where subtitles slowly drift. It keeps checking as you watch, and remembers the timing for next time. You can also adjust timing by hand in 0.1 s steps. Subtitles built into the video are already in time and aren't touched. | Nothing; it's on by default (Settings → Subtitles → Auto-sync). While on, Dolby/DTS audio in movies is decoded by the app instead of being passed to a soundbar. If the TV can't decode a track that way, the player switches back to passthrough for that video. |
+
+### Subtitle menu (movies and episodes)
+
+Press **▼** while watching (or the CC / Menu key) to open it:
+
+- **Tracks:** Off, the subtitles inside the video, and downloaded files.
+- **Delay:** with a downloaded file showing, highlight it and press ◀ to show subtitles earlier or ▶ for later (0.1 s per press). Changes are saved for that video.
+- **Auto-sync again:** forget the saved timing and match to the dialogue again.
+- **Original timing:** undo all timing changes.
 
 ## Remote control
 
@@ -87,6 +97,7 @@ Turn these on under **Settings → Add-ons**. Each one is optional.
 | Live player | OK | Show channel info. Press again for the controls (audio and subtitles) |
 | Catch-up | OK / ◀ / ▶ | Show the controls and seek |
 | Movie or episode | OK / ◀ / ▶ | Show the controls and seek |
+| Movie or episode | ▼ (or CC / Menu) | Subtitle menu: tracks, delay, auto-sync |
 | Any player | Back | Hide the controls, then leave the player |
 
 ## Project layout
@@ -96,6 +107,8 @@ app/src/main/java/com/tiptv/app/
   data/        Xtream, M3U, XMLTV, Jellyfin and Plex clients, TMDB and OpenSubtitles add-ons,
                plus Store (prefs) and Repo (loaded library)
   ui/          Compose screens: Home, Live TV, TV Guide, Movies, Series, details, Search, Favorites,
-               Settings, and the player's overlay guide
-  PlayerActivity.kt   Media3 player with live zapping, catch-up and VOD resume
+               Settings, the player's overlay guide and subtitle menu
+  PlayerActivity.kt   Media3 player with live zapping, catch-up, VOD resume and subtitle timing
+  SyncAudioSink.kt    Listens to the decoded audio for subtitle auto-sync
+  data/SubtitleSync.kt  Subtitle parser (SRT, VTT, ASS) and the dialogue-matching solver
 ```

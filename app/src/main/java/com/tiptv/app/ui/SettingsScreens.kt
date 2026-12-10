@@ -259,7 +259,7 @@ private fun SubtitleSettings() {
     var lang by remember { mutableStateOf(Store.subLang) }
     SettingBlock(
         "Subtitles",
-        "Embedded subtitles and subtitle files on Plex / Jellyfin are always available from the player's CC button. " +
+        "Embedded subtitles and subtitle files on Plex / Jellyfin are always available in the player: press ▼ (or the CC key). " +
             "Turn on to show them automatically in your language.",
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -287,6 +287,20 @@ private fun SubtitleSettings() {
                 Chip(label, Store.subStyle == value, onClick = { Store.updateSubtitles(style = value) })
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Auto-sync", color = Palette.Muted, modifier = Modifier.width(170.dp))
+            Chip("On", Store.autoSyncSubs, onClick = { Store.updateAutoSyncSubs(true) })
+            Chip("Off", !Store.autoSyncSubs, onClick = { Store.updateAutoSyncSubs(false) })
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Lines up downloaded subtitles (OpenSubtitles, Plex, Jellyfin) with the dialogue after a few minutes of playback. " +
+                "While on, movie audio is decoded by the app, so Dolby / DTS isn't passed through to a soundbar or receiver. " +
+                "You can always adjust timing by hand from the subtitle menu.",
+            color = Palette.Faint,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
