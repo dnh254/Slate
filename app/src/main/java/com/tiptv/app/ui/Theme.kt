@@ -1,0 +1,59 @@
+package com.tiptv.app.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+/** Dark, cinematic palette: near-black canvas, soft panels, violet accent, white focus. */
+object Palette {
+    val Bg = Color(0xFF09090D)
+    val Panel = Color(0xFF111118)
+    val Card = Color(0xFF1A1A24)
+    val Raised = Color(0xFF262634)
+    val Accent = Color(0xFF8B5CF6)
+    val AccentSoft = Color(0x338B5CF6)
+    val Text = Color(0xFFF4F4F8)
+    val Muted = Color(0xFFA3A3B8)
+    val Faint = Color(0xFF5C5C70)
+    val Live = Color(0xFFEF4444)
+    val Danger = Color(0xFFF87171)
+}
+
+private val AppTypography = Typography(
+    displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
+    headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp, letterSpacing = (-0.3).sp),
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
+    bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp),
+    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
+)
+
+@Composable
+fun TiptvTheme(transparent: Boolean = false, content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Palette.Accent,
+            onPrimary = Color.White,
+            background = Palette.Bg,
+            onBackground = Palette.Text,
+            surface = Palette.Panel,
+            onSurface = Palette.Text,
+            surfaceVariant = Palette.Card,
+            onSurfaceVariant = Palette.Muted,
+            outline = Palette.Faint,
+            error = Palette.Danger,
+        ),
+        typography = AppTypography,
+    ) {
+        Surface(color = if (transparent) Color.Transparent else Palette.Bg, contentColor = Palette.Text) { content() }
+    }
+}

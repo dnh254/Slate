@@ -1,0 +1,667 @@
+package com.tiptv.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tiptv.app.BuildConfig
+import com.tiptv.app.data.JellyfinApi
+import com.tiptv.app.data.OpenSubtitles
+import com.tiptv.app.data.PlexApi
+import com.tiptv.app.data.PlexServer
+import com.tiptv.app.data.Playlist
+import com.tiptv.app.data.PlaylistType
+import com.tiptv.app.data.Repo
+import com.tiptv.app.data.Store
+import com.tiptv.app.data.Tmdb
+import com.tiptv.app.data.XtreamApi
+import com.tiptv.app.data.normalizeServer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.net.URI
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+fun SettingsScreen(nav: Nav) {
+    val lib = Repo.library
+    var ua by remember { mutableStateOf(Store.userAgent) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
+
+        item { SettingsLabel("Sources") }
+        items(Store.playlists) { p -> SourceRow(p, active = p.id == Store.active?.id, nav = nav) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
+                PillButton("Add source", { nav.push(Route.AddPlaylist) }, icon = Icons.Rounded.Add, primary = true)
+                PillButton("Reload current", { Repo.reload() }, icon = Icons.Rounded.Refresh)
+            }
+        }
+
+        item { SettingsLabel("Playback") }
+        item {
+            SettingBlock("Live stream format", "Applies to Xtream sources. Try HLS if channels stutter or won't start.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Chip("MPEG-TS", Store.liveFormat == "ts", onClick = {
+                        if (Store.liveFormat != "ts") {
+                            Store.updateLiveFormat("ts")
+                            if (Store.active?.type == PlaylistType.XTREAM) Repo.reload()
+                        }
+                    })
+                    Chip("HLS (m3u8)", Store.liveFormat == "m3u8", onClick = {
+                        if (Store.liveFormat != "m3u8") {
+                            Store.updateLiveFormat("m3u8")
+                            if (Store.active?.type == PlaylistType.XTREAM) Repo.reload()
+                        }
+                    })
+                }
+            }
+        }
+        item {
+            SettingBlock("User agent", "Some providers only accept particular players. Leave as is unless told otherwise.") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Field("User agent", ua, { ua = it }, Modifier.widthIn(max = 460.dp))
+                    Spacer(Modifier.width(12.dp))
+                    PillButton("Save", { Store.updateUserAgent(ua) }, icon = Icons.Rounded.Check)
+                }
+            }
+        }
+
+        item { SettingsLabel("Add-ons") }
+        item { TmdbAddon() }
+        item { ProgressSyncAddon() }
+        item { SubtitleSettings() }
+        item { OpenSubtitlesAddon() }
+
+        item { SettingsLabel("Data") }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ConfirmButton("Clear watch history", { Store.clearWatch() })
+                ConfirmButton("Clear favorites", { Store.clearFavorites() })
+            }
+        }
+
+        item { SettingsLabel("About") }
+        item {
+            Column {
+                Text("TiPTV ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                if (lib != null) {
+                    Text(
+                        "${lib.channels.size} channels · ${lib.movies.size} movies · ${lib.series.size} series",
+                        color = Palette.Muted,
+                    )
+                }
+                if (Repo.epgStatus.isNotEmpty()) Text(Repo.epgStatus, color = Palette.Muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLabel(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = Palette.Accent,
+        modifier = Modifier.padding(top = 18.dp),
+    )
+}
+
+@Composable
+private fun SettingBlock(title: String, help: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Palette.Panel, RoundedCornerShape(12.dp)).padding(18.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(help, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(12.dp))
+        content()
+    }
+}
+
+@Composable
+private fun AddonStatus(on: Boolean, text: String = if (on) "ON" else "OFF") {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (on) Palette.Accent else Palette.Faint,
+        modifier = Modifier.padding(bottom = 10.dp),
+    )
+}
+
+@Composable
+private fun TmdbAddon() {
+    var key by remember { mutableStateOf(Store.tmdbKey) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    SettingBlock(
+        "Artwork & descriptions · TMDB",
+        "Fills in missing posters, backdrops, episode thumbnails, plots, cast and ratings from The Movie Database. " +
+            "Get a free API key at themoviedb.org → Settings → API, then enter it here.",
+    ) {
+        AddonStatus(Store.tmdbKey.isNotBlank())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field("TMDB API key or read access token", key, { key = it }, Modifier.widthIn(max = 460.dp))
+            PillButton(if (busy) "Checking…" else "Save", {
+                if (busy) return@PillButton
+                if (key.isBlank()) {
+                    Store.updateTmdbKey("")
+                    Repo.clearDetailCache()
+                    message = "TMDB add-on turned off" to true
+                    return@PillButton
+                }
+                busy = true
+                scope.launch {
+                    try {
+                        Tmdb.verify(key)
+                        Store.updateTmdbKey(key)
+                        Repo.clearDetailCache()
+                        message = "Saved. Missing artwork fills in as you browse." to true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "TMDB didn't accept this key (${e.message ?: "error"})" to false
+                    } finally {
+                        busy = false
+                    }
+                }
+            }, icon = Icons.Rounded.Check)
+            if (Store.tmdbKey.isNotBlank()) {
+                ConfirmButton("Turn off", {
+                    key = ""
+                    Store.updateTmdbKey("")
+                    Repo.clearDetailCache()
+                    message = null
+                })
+            }
+        }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun ProgressSyncAddon() {
+    SettingBlock(
+        "Watch progress sync · Plex & Jellyfin",
+        "Shares resume points and watched status with your Plex or Jellyfin server, so you can stop on the TV " +
+            "and carry on in another app. IPTV progress is always kept on this TV.",
+    ) {
+        AddonStatus(Store.syncProgress)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Chip("On", Store.syncProgress, onClick = {
+                if (!Store.syncProgress) {
+                    Store.updateSyncProgress(true)
+                    val t = Store.active?.type
+                    if (t == PlaylistType.PLEX || t == PlaylistType.JELLYFIN) Repo.reload()
+                }
+            })
+            Chip("Off", !Store.syncProgress, onClick = { Store.updateSyncProgress(false) })
+        }
+    }
+}
+
+@Composable
+private fun SubtitleSettings() {
+    var lang by remember { mutableStateOf(Store.subLang) }
+    SettingBlock(
+        "Subtitles",
+        "Embedded subtitles and subtitle files on Plex / Jellyfin are always available from the player's CC button. " +
+            "Turn on to show them automatically in your language.",
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Show automatically", color = Palette.Muted, modifier = Modifier.width(170.dp))
+            Chip("On", Store.subtitlesOn, onClick = { Store.updateSubtitles(on = true) })
+            Chip("Off", !Store.subtitlesOn, onClick = { Store.updateSubtitles(on = false) })
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field("Language code (en, fr, es, ar, sw…)", lang, { lang = it.take(3) }, Modifier.widthIn(max = 340.dp))
+            PillButton("Save", { Store.updateSubtitles(lang = lang) }, icon = Icons.Rounded.Check)
+            Text(Locale(Store.subLang).getDisplayLanguage(Locale.getDefault()), color = Palette.Muted)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Text size", color = Palette.Muted, modifier = Modifier.width(170.dp))
+            listOf("Small", "Normal", "Large", "Extra large").forEachIndexed { i, label ->
+                Chip(label, Store.subSize == i, onClick = { Store.updateSubtitles(size = i) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Style", color = Palette.Muted, modifier = Modifier.width(170.dp))
+            listOf("outline" to "Outline", "shadow" to "Shadow", "box" to "Dark box").forEach { (value, label) ->
+                Chip(label, Store.subStyle == value, onClick = { Store.updateSubtitles(style = value) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenSubtitlesAddon() {
+    var key by remember { mutableStateOf(Store.osApiKey) }
+    var user by remember { mutableStateOf(Store.osUser) }
+    var pass by remember { mutableStateOf(Store.osPassword) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    SettingBlock(
+        "Subtitle downloads · OpenSubtitles",
+        "Finds subtitles for movies and episodes that have none. Create a free account at opensubtitles.com, " +
+            "then add an API consumer in your profile to get an API key. Signing in is optional and allows more downloads per day.",
+    ) {
+        AddonStatus(Store.osApiKey.isNotBlank())
+        Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Field("OpenSubtitles API key", key, { key = it })
+            Field("Username (optional)", user, { user = it })
+            Field("Password (optional)", pass, { pass = it }, password = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(if (busy) "Checking…" else "Save", {
+                if (busy) return@PillButton
+                if (key.isBlank()) {
+                    Store.updateOpenSubtitles("", "", "")
+                    OpenSubtitles.reset()
+                    user = ""
+                    pass = ""
+                    message = "OpenSubtitles add-on turned off" to true
+                    return@PillButton
+                }
+                busy = true
+                scope.launch {
+                    try {
+                        OpenSubtitles.verify(key, user, pass)
+                        Store.updateOpenSubtitles(key, user, pass)
+                        message = (if (user.isBlank()) "Saved." else "Saved and signed in.") to true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "OpenSubtitles said no (${e.message ?: "error"}). Check the key and login." to false
+                    } finally {
+                        busy = false
+                    }
+                }
+            }, icon = Icons.Rounded.Check)
+            Text("Fetch automatically when missing", color = Palette.Muted)
+            Chip("On", Store.osAuto, onClick = { Store.updateOsAuto(true) })
+            Chip("Off", !Store.osAuto, onClick = { Store.updateOsAuto(false) })
+        }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Automatic downloads only happen while “Show automatically” is on. To pick a file yourself, use the Subtitles button on a movie or show.",
+            color = Palette.Faint,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+private fun hostOf(url: String): String =
+    runCatching { URI(normalizeServer(url)).host }.getOrNull() ?: url
+
+@Composable
+private fun SourceRow(p: Playlist, active: Boolean, nav: Nav) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (active) Palette.AccentSoft else Palette.Panel, RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, style = MaterialTheme.typography.titleMedium)
+                if (active) {
+                    Spacer(Modifier.width(10.dp))
+                    Text("ACTIVE", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
+                }
+            }
+            Text("${p.type.label} · ${hostOf(p.url)}", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!active) {
+                PillButton("Use", {
+                    Store.setActive(p.id)
+                    Repo.reload()
+                }, icon = Icons.Rounded.Check)
+            }
+            PillButton("Edit", { nav.push(Route.EditPlaylist(p)) }, icon = Icons.Rounded.Edit)
+            ConfirmButton("Delete", {
+                Store.deletePlaylist(p.id)
+                if (active) Repo.reload()
+            }, icon = Icons.Rounded.Delete)
+        }
+    }
+}
+
+/** Add / edit a source. Also the first-run onboarding screen. */
+@Composable
+fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Unit)?) {
+    var type by remember { mutableStateOf(existing?.type ?: PlaylistType.XTREAM) }
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var url by remember { mutableStateOf(existing?.url ?: "") }
+    var username by remember { mutableStateOf(existing?.username ?: "") }
+    var password by remember { mutableStateOf(existing?.password ?: "") }
+    var epg by remember { mutableStateOf(existing?.epgUrl ?: "") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    // Plex link flow
+    var plexCode by remember { mutableStateOf<String?>(null) }
+    var plexStatus by remember { mutableStateOf<String?>(null) }
+    var plexServers by remember { mutableStateOf<List<PlexServer>>(emptyList()) }
+    var plexJob by remember { mutableStateOf<Job?>(null) }
+
+    val scope = rememberCoroutineScope()
+    if (onCancel != null) BackHandler(onBack = onCancel)
+    DisposableEffect(Unit) { onDispose { plexJob?.cancel() } }
+
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(150)
+        runCatching { firstFocus.requestFocus() }
+    }
+
+    fun save(overrideUrl: String? = null, overrideToken: String? = null, overrideName: String? = null) {
+        if (busy) return
+        val rawUrl = (overrideUrl ?: url).trim()
+        if (rawUrl.isEmpty()) {
+            error = if (type == PlaylistType.PLEX) "Link your Plex account or enter a server URL" else "Enter a URL"
+            return
+        }
+        val token = (overrideToken ?: password).trim()
+        val fallbackName = when (type) {
+            PlaylistType.M3U -> "My playlist"
+            else -> hostOf(rawUrl)
+        }
+        val p = Playlist(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            name = (overrideName ?: name).trim().ifEmpty { fallbackName },
+            type = type,
+            url = if (type == PlaylistType.M3U) rawUrl else normalizeServer(rawUrl),
+            username = username.trim(),
+            password = token,
+            epgUrl = epg.trim(),
+        )
+        when (type) {
+            PlaylistType.XTREAM, PlaylistType.JELLYFIN ->
+                if (p.username.isEmpty()) {
+                    error = "Enter your username"
+                    return
+                }
+            PlaylistType.PLEX ->
+                if (p.password.isEmpty()) {
+                    error = "Link your Plex account or enter a Plex token"
+                    return
+                }
+            PlaylistType.M3U -> Unit
+        }
+        if (type == PlaylistType.XTREAM && p.password.isEmpty()) {
+            error = "Enter your password"
+            return
+        }
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                when (p.type) {
+                    PlaylistType.XTREAM -> XtreamApi(p).authenticate()
+                    PlaylistType.JELLYFIN -> JellyfinApi(p).authenticate()
+                    PlaylistType.PLEX -> PlexApi(p).authenticate()
+                    PlaylistType.M3U -> Unit
+                }
+                Store.savePlaylist(p)
+                Store.setActive(p.id)
+                Repo.reload()
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Couldn't connect"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun usePlexServer(server: PlexServer) {
+        plexStatus = "Connecting to ${server.name}…"
+        scope.launch {
+            val uri = PlexApi.reachableUri(server)
+            if (uri == null) {
+                plexStatus = "Couldn't reach ${server.name}. Is it running and on the same network?"
+                return@launch
+            }
+            url = uri
+            password = server.token
+            username = server.name
+            if (name.isBlank()) name = server.name
+            plexStatus = null
+            save(overrideUrl = uri, overrideToken = server.token, overrideName = name.ifBlank { server.name })
+        }
+    }
+
+    fun startPlexLink() {
+        plexJob?.cancel()
+        error = null
+        plexServers = emptyList()
+        plexStatus = "Requesting a code…"
+        plexJob = scope.launch {
+            try {
+                val (pinId, code) = PlexApi.createPin()
+                plexCode = code
+                plexStatus = "Waiting for you to approve…"
+                var token: String? = null
+                val deadline = System.currentTimeMillis() + 10 * 60_000L
+                while (token == null && System.currentTimeMillis() < deadline) {
+                    delay(2500)
+                    token = runCatching { PlexApi.checkPin(pinId) }.getOrNull()
+                }
+                if (token == null) {
+                    plexStatus = "The code expired. Try again."
+                    plexCode = null
+                    return@launch
+                }
+                plexCode = null
+                plexStatus = "Finding your servers…"
+                val servers = PlexApi.servers(token)
+                when {
+                    servers.isEmpty() -> plexStatus = "No Plex Media Servers found on this account."
+                    servers.size == 1 -> usePlexServer(servers[0])
+                    else -> {
+                        plexServers = servers
+                        plexStatus = "Choose a server"
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                plexStatus = "Plex sign-in failed: ${e.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    Row(Modifier.fillMaxSize().background(Palette.Bg)) {
+        // Branding panel
+        Column(
+            Modifier.width(300.dp).fillMaxHeight().background(Palette.Panel).padding(36.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Wordmark(44.sp)
+            Spacer(Modifier.height(16.dp))
+            Text("Live TV, movies and series from your IPTV provider, Plex or Jellyfin.", color = Palette.Muted)
+            Spacer(Modifier.height(24.dp))
+            Text(
+                when (type) {
+                    PlaylistType.XTREAM -> "Use the server address, username and password your provider gave you."
+                    PlaylistType.M3U -> "Paste the M3U link from your provider. A TV guide (XMLTV) link is optional."
+                    PlaylistType.JELLYFIN -> "Enter your Jellyfin server address, e.g. http://192.168.1.20:8096, and your Jellyfin login."
+                    PlaylistType.PLEX -> "Choose “Link with plex.tv”, then enter the code at plex.tv/link on your phone or computer."
+                },
+                color = Palette.Faint,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        // Form
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                .padding(horizontal = 48.dp, vertical = 36.dp)
+        ) {
+            Text(if (existing == null) "Add a source" else "Edit source", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlaylistType.entries.forEachIndexed { i, t ->
+                    Chip(
+                        t.label,
+                        selected = type == t,
+                        onClick = {
+                            type = t
+                            error = null
+                        },
+                        modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+
+            Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Field("Name (optional)", name, { name = it })
+                when (type) {
+                    PlaylistType.XTREAM -> {
+                        Field("Server URL  (http://host:port)", url, { url = it }, keyboardType = KeyboardType.Uri)
+                        Field("Username", username, { username = it })
+                        Field("Password", password, { password = it }, password = true)
+                        Field("TV guide URL (optional)", epg, { epg = it }, keyboardType = KeyboardType.Uri)
+                    }
+                    PlaylistType.M3U -> {
+                        Field("M3U playlist URL", url, { url = it }, keyboardType = KeyboardType.Uri)
+                        Field("TV guide / XMLTV URL (optional)", epg, { epg = it }, keyboardType = KeyboardType.Uri)
+                    }
+                    PlaylistType.JELLYFIN -> {
+                        Field("Server URL  (http://192.168.x.x:8096)", url, { url = it }, keyboardType = KeyboardType.Uri)
+                        Field("Username", username, { username = it })
+                        Field("Password", password, { password = it }, password = true)
+                    }
+                    PlaylistType.PLEX -> {
+                        PlexLinkBox(
+                            code = plexCode,
+                            status = plexStatus,
+                            servers = plexServers,
+                            onLink = { startPlexLink() },
+                            onPick = { usePlexServer(it) },
+                        )
+                        Text("Or enter a server manually", color = Palette.Muted, style = MaterialTheme.typography.labelLarge)
+                        Field("Server URL  (http://192.168.x.x:32400)", url, { url = it }, keyboardType = KeyboardType.Uri)
+                        Field("Plex token", password, { password = it }, password = true)
+                    }
+                }
+            }
+
+            error?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, color = Palette.Danger)
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillButton(if (busy) "Connecting…" else "Save & load", { save() }, icon = Icons.Rounded.Check, primary = true)
+                if (onCancel != null) PillButton("Cancel", onCancel)
+                if (busy) CircularProgressIndicator(color = Palette.Accent, strokeWidth = 2.dp, modifier = Modifier.width(24.dp).height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlexLinkBox(
+    code: String?,
+    status: String?,
+    servers: List<PlexServer>,
+    onLink: () -> Unit,
+    onPick: (PlexServer) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(Palette.Panel, RoundedCornerShape(12.dp)).padding(18.dp)
+    ) {
+        if (code != null) {
+            Text("Go to", color = Palette.Muted)
+            Text("plex.tv/link", style = MaterialTheme.typography.titleLarge, color = Palette.Accent)
+            Spacer(Modifier.height(8.dp))
+            Text("and enter this code:", color = Palette.Muted)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.background(Palette.Card, RoundedCornerShape(10.dp)).padding(horizontal = 22.dp, vertical = 10.dp)) {
+                Text(code, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+        } else {
+            PillButton("Link with plex.tv", onLink, icon = Icons.Rounded.Link, primary = true)
+        }
+        if (status != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(status, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (servers.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                servers.take(5).forEach { s -> Chip(s.name, selected = false, onClick = { onPick(s) }) }
+            }
+        }
+    }
+}
