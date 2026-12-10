@@ -1,0 +1,25 @@
+name: Export signing key (temporary)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: .signing/fallback.jks
+          key: tiptv-fallback-keystore-v1
+          fail-on-cache-miss: true
+
+      - name: Encrypt the key
+        env:
+          PASS: ${{ secrets.KEY_EXPORT_PASS }}
+        run: openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in .signing/fallback.jks -out key.enc -pass env:PASS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signing-key-encrypted
+          path: key.enc
+          retention-days: 1
