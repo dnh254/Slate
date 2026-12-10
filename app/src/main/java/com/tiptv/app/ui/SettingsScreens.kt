@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tiptv.app.BuildConfig
+import com.tiptv.app.Updater
 import com.tiptv.app.data.Cloud
 import com.tiptv.app.data.CloudSync
 import com.tiptv.app.data.JellyfinApi
@@ -150,6 +151,7 @@ fun SettingsScreen(nav: Nav) {
                 if (Repo.epgStatus.isNotEmpty()) Text(Repo.epgStatus, color = Palette.Muted)
             }
         }
+        item { UpdateCheck() }
     }
 }
 
@@ -792,4 +794,41 @@ private fun ago(ms: Long): String = when {
     ms < 3_600_000 -> "${ms / 60_000} min ago"
     ms < 86_400_000 -> "${ms / 3_600_000} h ago"
     else -> "${ms / 86_400_000} days ago"
+}
+
+@Composable
+private fun UpdateCheck() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val r = Updater.available
+        if (r == null) {
+            PillButton(if (checking) "Checking…" else "Check for updates", {
+                if (checking) return@PillButton
+                checking = true
+                scope.launch {
+                    status = try {
+                        if (Updater.check() == null) "You have the newest version." else null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "Couldn't check: ${e.message ?: "error"}"
+                    } finally {
+                        checking = false
+                    }
+                }
+            }, icon = Icons.Rounded.Refresh)
+        } else {
+            val p = Updater.progress
+            PillButton(
+                if (p != null) "Downloading… ${(p * 100).toInt()}%" else "Install ${r.name}",
+                { scope.launch { Updater.install(ctx, r) } },
+                icon = Icons.Rounded.Check,
+                primary = true,
+            )
+        }
+        (Updater.message ?: status)?.let { Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium) }
+    }
 }

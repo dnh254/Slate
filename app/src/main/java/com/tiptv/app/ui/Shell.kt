@@ -63,7 +63,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tiptv.app.Updater
 import com.tiptv.app.data.LoadState
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import com.tiptv.app.data.Movie
 import com.tiptv.app.data.Playlist
 import com.tiptv.app.data.Repo
@@ -197,6 +202,50 @@ fun MainShell() {
             )
         )
         TopBar(selected = nav.stack.first(), focus = barFocus, onSelect = { nav.root(it) })
+        UpdatePrompt(Modifier.align(Alignment.BottomEnd).padding(28.dp))
+    }
+    LaunchedEffect(Unit) {
+        delay(4000) // let the app settle first
+        runCatching { Updater.check() }
+    }
+}
+
+/** "Update available" card: downloads the new version and opens Android's installer. */
+@Composable
+private fun UpdatePrompt(modifier: Modifier) {
+    val r = Updater.available ?: return
+    if (Updater.dismissed) return
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val first = remember { FocusRequester() }
+    LaunchedEffect(r.versionCode) {
+        delay(200)
+        runCatching { first.requestFocus() }
+    }
+    Column(modifier.width(340.dp).glass(RoundedCornerShape(16.dp)).padding(18.dp)) {
+        Text("Update available", style = MaterialTheme.typography.titleMedium)
+        Text("${r.name} is ready to install.", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+        val p = Updater.progress
+        if (p != null) {
+            Spacer(Modifier.height(12.dp))
+            ProgressLine(p, Modifier.fillMaxWidth())
+            Text("Downloading… ${(p * 100).toInt()}%", color = Palette.Muted, style = MaterialTheme.typography.labelSmall)
+        }
+        Updater.message?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(
+                if (p != null) "Downloading…" else "Update now",
+                { scope.launch { Updater.install(ctx, r) } },
+                Modifier.focusRequester(first),
+                icon = Icons.Rounded.SystemUpdate,
+                primary = true,
+            )
+            PillButton("Later", { Updater.dismissed = true })
+        }
     }
 }
 
