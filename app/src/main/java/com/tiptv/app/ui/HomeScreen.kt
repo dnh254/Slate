@@ -1,6 +1,8 @@
 package com.tiptv.app.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,6 +148,16 @@ fun ChannelCard(ch: Channel, now: Long, onClick: () -> Unit) {
     )
 }
 
+private data class HeroInfo(
+    val id: String,
+    val name: String,
+    val logo: String?,
+    val rating: String?,
+    val year: String?,
+    val genre: String?,
+    val plot: String?,
+)
+
 /** Big rotating spotlight at the top of Home. */
 @Composable
 private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
@@ -207,12 +219,28 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 36.dp).width(500.dp)
         ) {
-            TitleBlock(logo, m.name, maxHeight = 110)
-            Spacer(Modifier.height(14.dp))
-            MetaRow(rating = rating, date = m.year, genre = genre)
-            if (!plot.isNullOrBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(plot ?: "", style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            // Text fades between spotlight titles; fixed heights stop the buttons from jumping.
+            val info = HeroInfo(m.id, m.name, logo, rating, m.year, genre, plot)
+            Crossfade(
+                targetState = info,
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+                label = "heroText",
+            ) { h ->
+                Column {
+                    Box(Modifier.height(110.dp), contentAlignment = Alignment.BottomStart) {
+                        TitleBlock(h.logo, h.name, maxHeight = 110)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    MetaRow(rating = h.rating, date = h.year, genre = h.genre)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        h.plot.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        minLines = 3,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

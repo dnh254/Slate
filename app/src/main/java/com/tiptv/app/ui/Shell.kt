@@ -1,7 +1,13 @@
 package com.tiptv.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,8 +66,6 @@ import com.tiptv.app.data.Store
 import com.tiptv.app.data.VodItem
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Movie as MovieIcon
-
-val RailWidth = 76.dp
 
 sealed interface Route {
     data object Home : Route
@@ -155,10 +159,25 @@ fun MainShell() {
     BackHandler(enabled = nav.stack.size > 1 || current != Route.Home) { nav.back() }
 
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
-        Box(Modifier.fillMaxSize().padding(start = RailWidth)) {
-            key(current) { RouteContent(current, nav) }
+        // Screens fade into each other instead of cutting.
+        Crossfade(
+            targetState = current,
+            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+            label = "route",
+        ) { route ->
+            // Home's spotlight runs underneath the bar; other screens start below it.
+            val underBar = route == Route.Home
+            Box(Modifier.fillMaxSize().padding(top = if (underBar) 0.dp else TopBarHeight)) {
+                RouteContent(route, nav)
+            }
         }
-        NavRail(selected = nav.stack.first(), onSelect = { nav.root(it) })
+        // Soft shade so the bar stays readable over bright artwork.
+        Box(
+            Modifier.fillMaxWidth().height(TopBarHeight + 24.dp).background(
+                Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))
+            )
+        )
+        TopBar(selected = nav.stack.first(), onSelect = { nav.root(it) })
     }
 }
 
@@ -181,95 +200,94 @@ private fun RouteContent(route: Route, nav: Nav) {
     }
 }
 
-private class RailItem(val route: Route, val label: String, val icon: ImageVector)
+val TopBarHeight = 64.dp
 
-private val railItems = listOf(
-    RailItem(Route.Search, "Search", Icons.Rounded.Search),
-    RailItem(Route.Home, "Home", Icons.Rounded.Home),
-    RailItem(Route.LiveTab, "Live TV", Icons.Rounded.LiveTv),
-    RailItem(Route.Guide, "TV Guide", Icons.Rounded.DateRange),
-    RailItem(Route.MoviesTab, "Movies", Icons.Rounded.MovieIcon),
-    RailItem(Route.SeriesTab, "Series", Icons.Rounded.Tv),
-    RailItem(Route.Favorites, "Favorites", Icons.Rounded.Favorite),
-    RailItem(Route.Settings, "Settings", Icons.Rounded.Settings),
+private class TabItem(val route: Route, val label: String)
+
+private val tabs = listOf(
+    TabItem(Route.Home, "Home"),
+    TabItem(Route.LiveTab, "Live TV"),
+    TabItem(Route.Guide, "TV Guide"),
+    TabItem(Route.MoviesTab, "Movies"),
+    TabItem(Route.SeriesTab, "Series"),
+    TabItem(Route.Favorites, "My List"),
 )
 
-/** Collapsed icon rail that expands into a labelled menu when it holds focus. */
-@Composable
-private fun NavRail(selected: Route, onSelect: (Route) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (expanded) 220.dp else RailWidth, label = "railWidth")
+/**
+ * "Glass" surface: a translucent tint with a light top edge and a faint rim, like frosted glass.
+ * (Android TV can't blur what's behind a view, so the frost is suggested by the tint and highlight.)
+ */
+fun Modifier.glass(shape: Shape): Modifier = this
+    .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+    .background(Color(0x8C14141C), shape)
+    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x0AFFFFFF))), shape)
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF))), shape)
 
-    Row(Modifier.fillMaxHeight()) {
-        Column(
-            Modifier
-                .fillMaxHeight()
-                .width(width)
-                .background(if (expanded) Palette.Panel else Palette.Bg)
-                .onFocusChanged { expanded = it.hasFocus }
-                .padding(horizontal = 12.dp, vertical = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+/** Top navigation: wordmark, a glass pill of sections in the middle, search and settings on the right. */
+@Composable
+private fun TopBar(selected: Route, onSelect: (Route) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 28.dp)) {
+        Wordmark(22.sp, Modifier.align(Alignment.CenterStart))
+        Row(
+            Modifier.align(Alignment.Center).glass(RoundedCornerShape(26.dp)).padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.CenterStart) {
-                if (expanded) {
-                    Wordmark(24.sp, Modifier.padding(start = 12.dp))
-                } else {
-                    Box(
-                        Modifier.padding(start = 10.dp).size(32.dp)
-                            .background(Palette.Accent, RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("T", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color.White)
-                    }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            railItems.forEach { item ->
-                RailButton(item, item.route == selected, expanded) { onSelect(item.route) }
-            }
+            tabs.forEach { t -> TopTab(t.label, t.route == selected) { onSelect(t.route) } }
         }
-        if (expanded) {
-            Box(
-                Modifier.fillMaxHeight().width(90.dp)
-                    .background(Brush.horizontalGradient(listOf(Palette.Panel, Color.Transparent)))
+        Row(
+            Modifier.align(Alignment.CenterEnd),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassIcon(Icons.Rounded.Search, "Search", selected == Route.Search) { onSelect(Route.Search) }
+            GlassIcon(Icons.Rounded.Settings, "Settings", selected == Route.Settings) { onSelect(Route.Settings) }
+        }
+    }
+}
+
+@Composable
+private fun TopTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    FocusCard(
+        onClick = onClick,
+        modifier = Modifier.height(36.dp),
+        shape = RoundedCornerShape(20.dp),
+        focusScale = 1f,
+        background = if (selected) Color(0x33FFFFFF) else Color.Transparent,
+        focusedBackground = Palette.Text,
+        showRing = false,
+    ) { focused ->
+        Box(Modifier.fillMaxHeight().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                color = when {
+                    focused -> Color.Black
+                    selected -> Palette.Text
+                    else -> Palette.Muted
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
             )
         }
     }
 }
 
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, expanded: Boolean, onClick: () -> Unit) {
-    FocusCard(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(46.dp),
-        shape = RoundedCornerShape(12.dp),
-        focusScale = 1f,
-        background = if (selected) Palette.AccentSoft else Color.Transparent,
-        focusedBackground = Palette.Text,
-        showRing = false,
-    ) { focused ->
-        Row(
-            Modifier.fillMaxSize().padding(start = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                item.icon,
-                contentDescription = item.label,
-                tint = when {
-                    focused -> Color.Black
-                    selected -> Palette.Accent
-                    else -> Palette.Muted
-                },
-                modifier = Modifier.size(24.dp),
-            )
-            if (expanded) {
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    item.label,
-                    color = if (focused) Color.Black else Palette.Text,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                )
+private fun GlassIcon(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = CircleShape
+    Box(Modifier.size(44.dp).glass(shape)) {
+        FocusCard(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize(),
+            shape = shape,
+            focusScale = 1f,
+            background = if (selected) Color(0x33FFFFFF) else Color.Transparent,
+            focusedBackground = Palette.Text,
+            showRing = false,
+        ) { focused ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(icon, label, tint = if (focused) Color.Black else Palette.Text, modifier = Modifier.size(22.dp))
             }
         }
     }

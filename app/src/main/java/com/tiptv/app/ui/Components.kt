@@ -1,6 +1,9 @@
 package com.tiptv.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,7 +92,22 @@ fun FocusCard(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) focusScale else 1f, label = "focusScale")
+    // Eased (not springy) so moving through rows glides instead of jittering.
+    val scale by animateFloatAsState(
+        if (focused) focusScale else 1f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "focusScale",
+    )
+    val fill by animateColorAsState(
+        if (focused) focusedBackground else background,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "focusFill",
+    )
+    val ring by animateFloatAsState(
+        if (focused && showRing) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "focusRing",
+    )
     val latestOnFocused by rememberUpdatedState(onFocused)
     LaunchedEffect(focused) { if (focused) latestOnFocused() }
 
@@ -100,9 +118,9 @@ fun FocusCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .then(if (focused && showRing) Modifier.border(2.5.dp, Palette.Text, shape) else Modifier)
+            .then(if (ring > 0f) Modifier.border(2.5.dp, Palette.Text.copy(alpha = ring), shape) else Modifier)
             .clip(shape)
-            .background(if (focused) focusedBackground else background)
+            .background(fill)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
     ) {
         content(focused)

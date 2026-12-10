@@ -132,7 +132,7 @@ Press **▼** while watching (or the CC / Menu key) to open it:
 
 | Where | Key | Action |
 |---|---|---|
-| Anywhere | ◀ (from the content) | Open the side menu |
+| Anywhere | ▲ (from the top of a screen) | Reach the top bar: Home, Live TV, TV Guide, Movies, Series, My List, then Search and Settings on the right |
 | TV Guide | ◀ / ▶ | Move through shows; the timeline scrolls by itself |
 | TV Guide | OK | Show on now: watch live. Past show with ⟲: watch it from catch-up |
 | Live player | ▲ / ▼, CH+ / CH− | Previous or next channel (during catch-up: back to live) |

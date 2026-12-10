@@ -4,6 +4,12 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -71,8 +77,33 @@ fun TvCanvas(content: @Composable () -> Unit) {
             return@BoxWithConstraints
         }
         val density = minOf(w / 960f, h / 540f)
-        CompositionLocalProvider(LocalDensity provides Density(density, base.fontScale)) {
+        CompositionLocalProvider(
+            LocalDensity provides Density(density, base.fontScale),
+            LocalBringIntoViewSpec provides CalmScrolling,
+        ) {
             content()
+        }
+    }
+}
+
+/**
+ * How lists scroll to keep the highlighted item in view. Only scrolls when the item gets near
+ * an edge (instead of re-centring on every press), with a gentle eased glide.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private object CalmScrolling : BringIntoViewSpec {
+    @Suppress("OVERRIDE_DEPRECATION")
+    override val scrollAnimationSpec: AnimationSpec<Float> = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val margin = containerSize * 0.12f
+        val leading = offset
+        val trailing = offset + size
+        return when {
+            size >= containerSize - 2 * margin -> leading - margin
+            leading < margin -> leading - margin
+            trailing > containerSize - margin -> trailing - (containerSize - margin)
+            else -> 0f
         }
     }
 }
