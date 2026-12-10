@@ -32,7 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -228,7 +231,28 @@ fun GuideScreen(nav: Nav) {
             return@Column
         }
 
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        // Touch screens: swipe sideways to move through time, half an hour at a time.
+        var dragged by remember { mutableFloatStateOf(0f) }
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        dragged += amount
+                        val step = 120.dp.toPx()
+                        if (dragged <= -step) {
+                            setWindow(st.windowStart + HALF_HOUR)
+                            dragged = 0f
+                            change.consume()
+                        } else if (dragged >= step) {
+                            setWindow(st.windowStart - HALF_HOUR)
+                            dragged = 0f
+                            change.consume()
+                        }
+                    },
+                )
+            }
+        ) {
             val timelineWidth = maxWidth - ChannelCol - 16.dp
             val dpPerMin = timelineWidth / WINDOW_MIN.toFloat()
             val windowStart = st.windowStart

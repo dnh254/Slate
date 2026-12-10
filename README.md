@@ -52,6 +52,14 @@ adb install -r TiPTV.apk
 
 (This needs *Developer options → USB debugging* or *Network debugging* turned on on the TV.)
 
+## Phones and tablets
+
+The same APK also runs on Android phones and tablets (Android 8 or newer). Open the `TiPTV.apk` link in the phone's browser, allow the browser to install apps when asked, and install.
+
+- The app runs in landscape, with the same layout as on the TV, scaled to fit the screen.
+- Tap anything to open it. In the TV Guide, swipe left or right to move through time.
+- In the player, tap the video to show the controls. Extra buttons appear with them: **Guide**, **▲ Channel**, **▼ Channel** on live TV, and **Subtitles** in movies and episodes.
+
 ## Adding sources
 
 | Source | What you enter |

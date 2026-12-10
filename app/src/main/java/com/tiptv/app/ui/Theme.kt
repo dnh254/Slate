@@ -1,5 +1,15 @@
 package com.tiptv.app.ui
 
+import android.app.UiModeManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
@@ -36,6 +46,36 @@ private val AppTypography = Typography(
     labelMedium = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp),
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
+
+/** True on phones and tablets (touch screen, not a TV). */
+fun isTouchDevice(context: Context): Boolean {
+    val ui = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    val tv = ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    return !tv && context.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+}
+
+/**
+ * The layouts are designed for a 960 × 540 dp TV screen. On other screens (phones, tablets,
+ * odd TV densities) this rescales so at least that much space is available and everything
+ * keeps its proportions: phones get the same layout slightly smaller, tablets slightly larger.
+ */
+@Composable
+fun TvCanvas(content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val base = LocalDensity.current
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight || w <= 0f || h <= 0f) {
+            content()
+            return@BoxWithConstraints
+        }
+        val density = minOf(w / 960f, h / 540f)
+        CompositionLocalProvider(LocalDensity provides Density(density, base.fontScale)) {
+            content()
+        }
+    }
+}
 
 @Composable
 fun TiptvTheme(transparent: Boolean = false, content: @Composable () -> Unit) {

@@ -58,7 +58,9 @@ import com.tiptv.app.ui.SubOption
 import com.tiptv.app.ui.SubPanelState
 import com.tiptv.app.ui.SubtitlePanel
 import com.tiptv.app.ui.TiptvTheme
+import com.tiptv.app.ui.TvCanvas
 import com.tiptv.app.ui.formatOffset
+import com.tiptv.app.ui.isTouchDevice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -334,7 +336,7 @@ class PlayerActivity : ComponentActivity() {
             layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
             visibility = View.GONE
             setContent {
-                if (overlayOpen) {
+                if (overlayOpen) TvCanvas {
                     TiptvTheme(transparent = true) {
                         PlayerGuideOverlay(
                             channels = Playback.channels,
@@ -359,7 +361,7 @@ class PlayerActivity : ComponentActivity() {
             visibility = View.GONE
             setContent {
                 val s = panelState
-                if (panelOpen && s != null) {
+                if (panelOpen && s != null) TvCanvas {
                     TiptvTheme(transparent = true) {
                         SubtitlePanel(
                             state = s,
@@ -373,6 +375,43 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         root.addView(panelView)
+
+        // Phones and tablets have no remote: put the remote-only actions on buttons that
+        // appear together with the player controls.
+        if (isTouchDevice(this)) {
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(16), dp(16), dp(16), dp(16))
+                }
+                visibility = View.GONE
+            }
+            fun button(text: String, onClick: () -> Unit) = label(15f, true, Color.WHITE).apply {
+                this.text = text
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(20).toFloat()
+                    setColor(0xB3000000.toInt())
+                }
+                setPadding(dp(16), dp(9), dp(16), dp(9))
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
+                setOnClickListener { onClick() }
+            }
+            if (live) {
+                bar.addView(button("Guide") { showOverlay() })
+                bar.addView(button("▲ Channel") {
+                    playChannel(if (catchupProgram != null) Playback.channelIndex else Playback.channelIndex - 1)
+                })
+                bar.addView(button("▼ Channel") {
+                    playChannel(if (catchupProgram != null) Playback.channelIndex else Playback.channelIndex + 1)
+                })
+            } else {
+                bar.addView(button("Subtitles") { showPanel() })
+            }
+            root.addView(bar)
+            playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+                bar.visibility = if (overlayOpen || panelOpen) View.GONE else v
+            })
+        }
 
         setContentView(root)
         playerView.requestFocus()
