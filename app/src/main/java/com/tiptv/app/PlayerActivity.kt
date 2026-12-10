@@ -53,6 +53,7 @@ import com.tiptv.app.data.SubCue
 import com.tiptv.app.data.SubTiming
 import com.tiptv.app.data.SubtitleParser
 import com.tiptv.app.data.SubtitleSyncSolver
+import com.tiptv.app.data.Tmdb
 import com.tiptv.app.ui.PlayerGuideOverlay
 import com.tiptv.app.ui.SubOption
 import com.tiptv.app.ui.SubPanelState
@@ -145,6 +146,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var vodView: ComposeView
     private var controlsVisible by mutableStateOf(false)
     private var vodUi by mutableStateOf<VodUi?>(null)
+    /** TMDB title logo for the current movie / show, when the TMDB add-on is on. */
+    private var itemLogo: String? = null
     private val hideControlsRunnable = Runnable { hideControls() }
     private val vodUiTick = object : Runnable {
         override fun run() {
@@ -902,6 +905,7 @@ class PlayerActivity : ComponentActivity() {
             playing = player.playWhenReady,
             speed = player.playbackParameters.speed,
             nextLabel = next?.let { it.subtitle?.ifBlank { null } ?: it.title },
+            logo = itemLogo,
         )
     }
 
@@ -1357,6 +1361,22 @@ class PlayerActivity : ComponentActivity() {
         player.setMediaItem(mediaItem(item.url, item.title, item.image), start)
         player.prepare()
         player.play()
+
+        // Title logo for the controls (same show → keep the one we have).
+        if (Playback.queue.getOrNull(index - 1)?.title != item.title || index == 0) itemLogo = null
+        if (itemLogo == null && Tmdb.enabled) {
+            scope.launch {
+                val logo = runCatching {
+                    withContext(Dispatchers.IO) {
+                        Tmdb.find(item.title, item.kind == MediaKind.EPISODE, item.year)?.let { Tmdb.details(it).logo }
+                    }
+                }.getOrNull()
+                if (current === item && logo != null) {
+                    itemLogo = logo
+                    if (controlsVisible) updateVodUi()
+                }
+            }
+        }
 
         itemJob?.cancel()
         itemJob = scope.launch {
