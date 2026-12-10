@@ -42,7 +42,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -158,7 +164,20 @@ fun MainShell() {
     val current = nav.current
     BackHandler(enabled = nav.stack.size > 1 || current != Route.Home) { nav.back() }
 
-    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+    // Pressing ▲ twice quickly jumps straight to the top bar from anywhere on the screen.
+    val barFocus = remember { FocusRequester() }
+    var lastUp by remember { mutableLongStateOf(0L) }
+    Box(
+        Modifier.fillMaxSize().background(Palette.Bg).onPreviewKeyEvent { e ->
+            if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionUp || e.nativeKeyEvent.repeatCount > 0) {
+                return@onPreviewKeyEvent false
+            }
+            val t = e.nativeKeyEvent.eventTime
+            val double = t - lastUp < 400
+            lastUp = if (double) 0L else t
+            double && runCatching { barFocus.requestFocus() }.isSuccess
+        }
+    ) {
         // Screens fade into each other instead of cutting.
         Crossfade(
             targetState = current,
@@ -177,7 +196,7 @@ fun MainShell() {
                 Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))
             )
         )
-        TopBar(selected = nav.stack.first(), onSelect = { nav.root(it) })
+        TopBar(selected = nav.stack.first(), focus = barFocus, onSelect = { nav.root(it) })
     }
 }
 
@@ -225,7 +244,8 @@ fun Modifier.glass(shape: Shape): Modifier = this
 
 /** Top navigation: wordmark, a glass pill of sections in the middle, search and settings on the right. */
 @Composable
-private fun TopBar(selected: Route, onSelect: (Route) -> Unit) {
+private fun TopBar(selected: Route, focus: FocusRequester, onSelect: (Route) -> Unit) {
+    val inTabs = tabs.any { it.route == selected }
     Box(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 28.dp)) {
         Wordmark(22.sp, Modifier.align(Alignment.CenterStart))
         Row(
@@ -233,7 +253,11 @@ private fun TopBar(selected: Route, onSelect: (Route) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { t -> TopTab(t.label, t.route == selected) { onSelect(t.route) } }
+            tabs.forEach { t ->
+                val sel = t.route == selected
+                val target = sel || (!inTabs && t.route == Route.Home)
+                TopTab(t.label, sel, if (target) Modifier.focusRequester(focus) else Modifier) { onSelect(t.route) }
+            }
         }
         Row(
             Modifier.align(Alignment.CenterEnd),
@@ -247,10 +271,10 @@ private fun TopBar(selected: Route, onSelect: (Route) -> Unit) {
 }
 
 @Composable
-private fun TopTab(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun TopTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     FocusCard(
         onClick = onClick,
-        modifier = Modifier.height(36.dp),
+        modifier = modifier.height(36.dp),
         shape = RoundedCornerShape(20.dp),
         focusScale = 1f,
         background = if (selected) Color(0x33FFFFFF) else Color.Transparent,

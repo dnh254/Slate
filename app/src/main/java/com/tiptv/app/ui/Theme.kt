@@ -66,6 +66,7 @@ fun isTouchDevice(context: Context): Boolean {
  * odd TV densities) this rescales so at least that much space is available and everything
  * keeps its proportions: phones get the same layout slightly smaller, tablets slightly larger.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvCanvas(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
