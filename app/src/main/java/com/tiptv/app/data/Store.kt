@@ -148,9 +148,13 @@ object Store {
         persistWatch()
     }
 
+    /**
+     * Forgets the progress for [key]. Kept as an empty entry (not deleted) so that cloud sync
+     * passes the removal on to other devices instead of bringing the old progress back.
+     */
     fun removeWatch(key: String) {
-        if (key !in watch) return
-        watch = watch - key
+        val e = watch[key] ?: return
+        watch = watch + (key to e.copy(position = 0, duration = 0, updated = System.currentTimeMillis()))
         persistWatch()
     }
 
@@ -160,7 +164,9 @@ object Store {
 
     fun clearWatch() {
         val p = prefix
-        watch = watch.filterKeys { !it.startsWith(p) }
+        val now = System.currentTimeMillis()
+        // Emptied rather than deleted, so the clear also reaches synced devices.
+        watch = watch.mapValues { (k, e) -> if (k.startsWith(p)) e.copy(position = 0, duration = 0, updated = now) else e }
         persistWatch()
     }
 

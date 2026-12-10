@@ -60,6 +60,42 @@ The same APK also runs on Android phones and tablets (Android 8 or newer). Open 
 - Tap anything to open it. In the TV Guide, swipe left or right to move through time.
 - In the player, tap the video to show the controls. Extra buttons appear with them: **Guide**, **▲ Channel**, **▼ Channel** on live TV, and **Subtitles** in movies and episodes.
 
+## Cloud sync (TV, phone and tablet)
+
+Keeps sources, favorites, settings, subtitle choices and watch progress the same on all your devices. Everything is encrypted on the device (AES-256) before it's uploaded, so the cloud only stores data it can't read. It uses your own free Firebase project (Spark plan).
+
+### One-time Firebase setup
+
+1. Go to [console.firebase.google.com](https://console.firebase.google.com), choose **Create a project**, name it `TiPTV`. Google Analytics can be turned off.
+2. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable → Save.**
+3. **Build → Firestore Database → Create database.** Pick a location close to you and choose **production mode**.
+4. In Firestore, open the **Rules** tab, replace everything with the rules below, and click **Publish**:
+
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /groups/{group}/sections/{section} {
+         allow get, create, update: if request.auth != null && group.size() >= 30;
+       }
+       match /pairing/{code} {
+         allow get, create, delete: if request.auth != null && code.size() == 64;
+       }
+     }
+   }
+   ```
+
+5. Open **Project settings** (gear icon). Under **General**, copy the **Project ID** and the **Web API key**.
+6. In this GitHub repository, open **Settings → Secrets and variables → Actions** and add two repository secrets: `FIREBASE_PROJECT_ID` and `FIREBASE_API_KEY`. Then rebuild: push a change, or use **Actions → Build APK → Run workflow**.
+
+### Using it
+
+1. On the device that has your sources set up (for example the TV), open **Settings → Sync devices → Start syncing from this device**.
+2. Choose **Show pairing code**. It shows a code like `ABCD-2345`, valid for 10 minutes.
+3. On the phone or tablet, open **Settings → Sync devices**, type the code and choose **Join**. It gets the same sources, favorites, settings and progress. Any sources the phone already had are kept and shared as well.
+
+After that, devices sync by themselves: when the app opens, every few minutes while it's open, a few seconds after you change something, and when you leave the app. Watch progress is merged item by item, so two devices watching different things don't overwrite each other. **Stop syncing here** disconnects one device and leaves the others as they are.
+
 ## Adding sources
 
 | Source | What you enter |

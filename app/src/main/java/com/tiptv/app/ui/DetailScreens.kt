@@ -432,7 +432,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
         val all = d.seasons.values.flatten()
         if (all.isEmpty()) return@remember null
         val last = Store.watch.values
-            .filter { it.kind == MediaKind.EPISODE && it.parentId == series.id }
+            .filter { it.kind == MediaKind.EPISODE && it.parentId == series.id && it.position > 0 }
             .maxByOrNull { it.updated }
         val idx = if (last == null) 0 else all.indexOfFirst { Store.key(MediaKind.EPISODE, it.id) == last.key }
         if (idx < 0) return@remember all to 0

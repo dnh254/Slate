@@ -17,6 +17,10 @@ android {
         targetSdk = 34
         versionCode = ciVersionCode
         versionName = ciVersionName
+        // Cloud sync (Firebase). Supplied by the FIREBASE_API_KEY / FIREBASE_PROJECT_ID repository
+        // secrets in CI; when missing, the app builds fine and sync just shows as not set up.
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${System.getenv("FIREBASE_API_KEY").orEmpty().trim()}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${System.getenv("FIREBASE_PROJECT_ID").orEmpty().trim()}\"")
     }
 
     signingConfigs {

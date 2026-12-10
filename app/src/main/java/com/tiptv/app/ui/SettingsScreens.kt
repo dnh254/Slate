@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
@@ -47,6 +49,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tiptv.app.BuildConfig
+import com.tiptv.app.data.Cloud
+import com.tiptv.app.data.CloudSync
 import com.tiptv.app.data.JellyfinApi
 import com.tiptv.app.data.OpenSubtitles
 import com.tiptv.app.data.PlexApi
@@ -121,6 +125,9 @@ fun SettingsScreen(nav: Nav) {
         item { ProgressSyncAddon() }
         item { SubtitleSettings() }
         item { OpenSubtitlesAddon() }
+
+        item { SettingsLabel("Devices") }
+        item { CloudSyncSettings() }
 
         item { SettingsLabel("Data") }
         item {
@@ -678,4 +685,111 @@ private fun PlexLinkBox(
             }
         }
     }
+}
+
+@Composable
+private fun CloudSyncSettings() {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var shownCode by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var working by remember { mutableStateOf(false) }
+    val now by rememberNow()
+
+    fun run(block: suspend () -> String) {
+        if (working) return
+        working = true
+        scope.launch {
+            try {
+                message = block() to true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = (e.message ?: "Something went wrong") to false
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    SettingBlock(
+        "Sync devices",
+        "Keeps sources, favorites, settings, subtitle choices and watch progress the same on your TV, phone and tablet. " +
+            "Everything is encrypted on the device before it's uploaded to your Firebase project.",
+    ) {
+        if (!Cloud.configured) {
+            AddonStatus(false, "NOT SET UP")
+            Text(
+                "This build has no Firebase project connected. See \"Cloud sync\" in the README to set one up.",
+                color = Palette.Muted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            return@SettingBlock
+        }
+        if (CloudSync.groupId == null) {
+            AddonStatus(false)
+            PillButton(
+                if (working) "Working…" else "Start syncing from this device",
+                { run { CloudSync.createGroup(); "Sync is on. Use \"Show pairing code\" to add your other devices." } },
+                icon = Icons.Rounded.CloudUpload,
+                primary = true,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Already syncing on another device? Show a pairing code there and enter it here:",
+                color = Palette.Muted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field("Pairing code", code, { code = it.take(9) }, Modifier.widthIn(max = 240.dp))
+                PillButton(if (working) "Joining…" else "Join", {
+                    run {
+                        CloudSync.join(code)
+                        code = ""
+                        "Joined. This device now has your synced sources and settings."
+                    }
+                }, icon = Icons.Rounded.Link)
+            }
+        } else {
+            AddonStatus(true)
+            val status = when {
+                CloudSync.busy -> "Syncing…"
+                CloudSync.error != null -> "Last sync failed: ${CloudSync.error}"
+                CloudSync.lastSync > 0 -> "Last synced ${ago(now - CloudSync.lastSync)}"
+                else -> "Not synced yet"
+            }
+            Text(status, color = if (CloudSync.error != null) Palette.Danger else Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillButton("Sync now", { run { CloudSync.syncNow(throwErrors = true); "Synced." } }, icon = Icons.Rounded.Sync)
+                PillButton("Show pairing code", {
+                    run {
+                        shownCode = CloudSync.pairingCode()
+                        "Enter this code on your other device within 10 minutes."
+                    }
+                }, icon = Icons.Rounded.Link)
+                ConfirmButton("Stop syncing here", {
+                    CloudSync.leave()
+                    shownCode = null
+                    message = null
+                })
+            }
+            shownCode?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, style = MaterialTheme.typography.displaySmall, letterSpacing = 4.sp, color = Palette.Text)
+            }
+        }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+private fun ago(ms: Long): String = when {
+    ms < 60_000 -> "just now"
+    ms < 3_600_000 -> "${ms / 60_000} min ago"
+    ms < 86_400_000 -> "${ms / 3_600_000} h ago"
+    else -> "${ms / 86_400_000} days ago"
 }
