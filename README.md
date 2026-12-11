@@ -41,7 +41,7 @@ Android only installs an update over an existing app when both were signed with 
 4. Open Downloader and enter the `releases/latest/download/Slate.apk` URL above (or a short link to it). Then choose **Install**.
 5. Slate appears in your apps row. Press and hold it to move it to your favorites.
 
-Shortcut: type the Downloader code **4891101** instead of the URL. It always gets the newest build.
+Shortcut: type the Downloader code **2879284** instead of the URL. It always gets the newest build.
 
 After that, Slate updates itself: when a new build is out it offers **Update now** on start (or use *Settings → About → Check for updates*).
 
