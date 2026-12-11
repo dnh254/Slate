@@ -34,10 +34,14 @@ object Repo {
 
     private var server: MediaServerApi? = null
     /** The source's own library, before the plugged-in drive is added to it. */
-    private var baseLibrary: Library? = null
+    var baseLibrary: Library? = null
+        private set
     private val movieDetails = HashMap<String, MovieDetail>()
     private val seriesDetails = HashMap<String, SeriesDetail>()
     private var loadJob: Job? = null
+    private var loadGen = 0
+    /** When a short-EPG request came back empty; retried after a while instead of never. */
+    private val shortEpgEmptyAt = HashMap<String, Long>()
     private var epgJob: Job? = null
 
     fun reload() {
@@ -49,6 +53,7 @@ object Repo {
         epg = emptyMap()
         epgStatus = ""
         shortEpg.clear()
+        shortEpgEmptyAt.clear()
         movieDetails.clear()
         seriesDetails.clear()
 
@@ -58,10 +63,12 @@ object Repo {
             return
         }
         state = LoadState.Loading("Connecting…")
+        val gen = ++loadGen
         loadJob = scope.launch {
             try {
                 val base = withContext(Dispatchers.IO) {
-                    fetch(p) { msg -> scope.launch { if (state is LoadState.Loading) state = LoadState.Loading(msg) } }
+                    // Progress text only from the load that's still current (not one that was replaced).
+                    fetch(p) { msg -> scope.launch { if (gen == loadGen && state is LoadState.Loading) state = LoadState.Loading(msg) } }
                 }
                 val lib = withContext(Dispatchers.IO) { withDriveFor(base, p) }
                 baseLibrary = base
@@ -103,7 +110,7 @@ object Repo {
         PlaylistType.XTREAM -> XtreamApi(p).load(Store.liveFormat, progress)
         PlaylistType.M3U -> {
             progress("Downloading playlist…")
-            val text = Http.getString(p.url.trim())
+            val text = Http.getString(p.url.trim(), http = Http.bulkClient)
             progress("Reading playlist…")
             val (epgUrl, entries) = M3u.parse(text)
             if (entries.isEmpty()) throw IllegalStateException("The playlist is empty or is not an M3U file")
@@ -141,7 +148,7 @@ object Repo {
             epgStatus = "Loading TV guide…"
             try {
                 val now = System.currentTimeMillis()
-                val map = Http.withStream(url) {
+                val map = Http.withStream(url, Http.bulkClient) {
                     Xmltv.parse(it, wanted, now - 3 * 3_600_000L, now + 36 * 3_600_000L, archive)
                 }
                 epg = map
@@ -182,13 +189,18 @@ object Repo {
     fun requestShortEpg(ch: Channel) {
         val p = Store.active ?: return
         if (p.type != PlaylistType.XTREAM) return
-        if (shortEpg.containsKey(ch.id)) return
+        if (shortEpg.containsKey(ch.id)) {
+            val emptyAt = shortEpgEmptyAt[ch.id]
+            val stale = shortEpg[ch.id].isNullOrEmpty() && emptyAt != null && System.currentTimeMillis() - emptyAt > 5 * 60_000L
+            if (!stale) return
+        }
         val id = ch.epgId?.lowercase()
         val full = if (id != null) epg[id] else null
         val now = System.currentTimeMillis()
         if (full != null && (ch.catchupDays == 0 || full.firstOrNull()?.let { it.start < now - 3_600_000L } == true)) return
         if (epgJob?.isActive == true && id != null) return // wait for the XMLTV guide first
         shortEpg[ch.id] = emptyList()
+        shortEpgEmptyAt[ch.id] = System.currentTimeMillis()
         scope.launch {
             try {
                 val api = XtreamApi(p)

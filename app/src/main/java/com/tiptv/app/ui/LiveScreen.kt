@@ -169,7 +169,7 @@ fun LiveScreen(nav: Nav) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    itemsIndexed(channels) { i, ch ->
+                    itemsIndexed(channels, key = { i, c -> "$i|${c.id}" }) { i, ch ->
                         ChannelRow(
                             ch = ch,
                             now = now,

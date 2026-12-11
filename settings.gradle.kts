@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TiPTV"
+rootProject.name = "Slate"
 include(":app")

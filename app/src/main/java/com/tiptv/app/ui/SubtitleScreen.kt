@@ -127,7 +127,7 @@ fun SubtitleScreen(item: VodItem, nav: Nav) {
                 CircularProgressIndicator(color = Palette.Accent, strokeWidth = 2.dp, modifier = Modifier.width(28.dp).height(28.dp))
             }
             list.isEmpty() -> item { Text("Nothing found in ${languageName(lang).lowercase()}.", color = Palette.Muted) }
-            else -> items(list.take(60)) { r ->
+            else -> items(list.distinctBy { it.fileId }.take(60), key = { it.fileId }) { r ->
                 SubtitleRow(r, selected = choice?.fileId == r.fileId) {
                     Store.setSubtitleChoice(item.key, Store.SubtitleChoice(r.fileId, r.release, r.language))
                     nav.back()

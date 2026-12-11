@@ -19,7 +19,12 @@ object Trending {
     private fun norm(s: String): String =
         Tmdb.cleanTitle(s).name.lowercase().filter { it.isLetterOrDigit() }
 
-    suspend fun load(lib: Library): Result {
+    /**
+     * Lists for Home. Matched against the source's own library ([Repo.baseLibrary], without the
+     * plugged-in drive) and cached per source load, so plugging a drive in or out doesn't redo it.
+     */
+    suspend fun load(shown: Library): Result {
+        val lib = Repo.baseLibrary ?: shown
         if (cachedFor === lib) cached?.let { return it }
         val out = if (Tmdb.enabled) fromTmdb(lib) else Result(emptyList(), emptyList(), emptyList(), emptyList())
         cachedFor = lib

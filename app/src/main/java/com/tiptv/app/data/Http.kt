@@ -22,6 +22,11 @@ object Http {
             .build()
     }
 
+    /** Big downloads (playlists, TV guides): an overall cap so a stalled server can't hang loading forever. */
+    val bulkClient: OkHttpClient by lazy {
+        client.newBuilder().callTimeout(6, TimeUnit.MINUTES).build()
+    }
+
     /** Short timeouts, used to probe which Plex connection address is reachable. */
     val probeClient: OkHttpClient by lazy {
         client.newBuilder()
@@ -65,8 +70,8 @@ object Http {
         }
 
     /** Opens a (possibly gzipped) stream and hands it to [block] on the IO dispatcher. */
-    suspend fun <T> withStream(url: String, block: (InputStream) -> T): T = withContext(Dispatchers.IO) {
-        client.newCall(request(url, emptyMap()).build()).execute().use { r ->
+    suspend fun <T> withStream(url: String, http: OkHttpClient = client, block: (InputStream) -> T): T = withContext(Dispatchers.IO) {
+        http.newCall(request(url, emptyMap()).build()).execute().use { r ->
             if (!r.isSuccessful) throw HttpException(r.code, httpError(r.code))
             val body = r.body ?: throw IOException("Empty response")
             val raw = BufferedInputStream(body.byteStream(), 64 * 1024)

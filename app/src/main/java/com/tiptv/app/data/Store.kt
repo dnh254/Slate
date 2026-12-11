@@ -288,7 +288,8 @@ object Store {
     }
 
     fun setSubtitleChoice(key: String, choice: SubtitleChoice?) {
-        subtitleChoices = if (choice == null) subtitleChoices - key else subtitleChoices + (key to choice)
+        // Remove first so an updated pick moves to the newest end (and survives the 300-entry trim).
+        subtitleChoices = if (choice == null) subtitleChoices - key else (subtitleChoices - key) + (key to choice)
         val o = JSONObject()
         // Keep the newest 300 picks.
         subtitleChoices.entries.toList().takeLast(300).forEach { (k, c) ->

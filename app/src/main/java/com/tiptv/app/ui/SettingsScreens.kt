@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -86,7 +87,7 @@ fun SettingsScreen(nav: Nav) {
         item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
 
         item { SettingsLabel("Sources") }
-        items(Store.playlists) { p -> SourceRow(p, active = p.id == Store.active?.id, nav = nav) }
+        items(Store.playlists, key = { it.id }) { p -> SourceRow(p, active = p.id == Store.active?.id, nav = nav) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
                 PillButton("Add source", { nav.push(Route.AddPlaylist) }, icon = Icons.Rounded.Add, primary = true)
@@ -99,7 +100,7 @@ fun SettingsScreen(nav: Nav) {
         item { SettingsLabel("Playback") }
         item {
             SettingBlock("Live stream format", "Applies to Xtream sources. Try HLS if channels stutter or won't start.") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Chip("MPEG-TS", Store.liveFormat == "ts", onClick = {
                         if (Store.liveFormat != "ts") {
                             Store.updateLiveFormat("ts")
@@ -255,7 +256,7 @@ private fun ProgressSyncAddon() {
             "and carry on in another app. IPTV progress is always kept on this TV.",
     ) {
         AddonStatus(Store.syncProgress)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Chip("On", Store.syncProgress, onClick = {
                 if (!Store.syncProgress) {
                     Store.updateSyncProgress(true)
@@ -276,7 +277,7 @@ private fun SubtitleSettings() {
         "Embedded subtitles and subtitle files on Plex / Jellyfin are always available in the player: press ▼ (or the CC key). " +
             "Turn on to show them automatically in your language.",
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Show automatically", color = Palette.Muted, modifier = Modifier.width(170.dp))
             Chip("On", Store.subtitlesOn, onClick = { Store.updateSubtitles(on = true) })
             Chip("Off", !Store.subtitlesOn, onClick = { Store.updateSubtitles(on = false) })
@@ -288,21 +289,21 @@ private fun SubtitleSettings() {
             Text(Locale(Store.subLang).getDisplayLanguage(Locale.getDefault()), color = Palette.Muted)
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Text size", color = Palette.Muted, modifier = Modifier.width(170.dp))
             listOf("Small", "Normal", "Large", "Extra large").forEachIndexed { i, label ->
                 Chip(label, Store.subSize == i, onClick = { Store.updateSubtitles(size = i) })
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Style", color = Palette.Muted, modifier = Modifier.width(170.dp))
             listOf("outline" to "Outline", "shadow" to "Shadow", "box" to "Dark box").forEach { (value, label) ->
                 Chip(label, Store.subStyle == value, onClick = { Store.updateSubtitles(style = value) })
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Auto-sync", color = Palette.Muted, modifier = Modifier.width(170.dp))
             Chip("On", Store.autoSyncSubs, onClick = { Store.updateAutoSyncSubs(true) })
             Chip("Off", !Store.autoSyncSubs, onClick = { Store.updateAutoSyncSubs(false) })
@@ -403,7 +404,7 @@ private fun SourceRow(p: Playlist, active: Boolean, nav: Nav) {
             }
             Text("${p.type.label} · ${hostOf(p.url)}", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!active) {
                 PillButton("Use", {
                     Store.setActive(p.id)
@@ -615,7 +616,7 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
         ) {
             Text(if (existing == null) "Add a source" else "Edit source", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PlaylistType.entries.forEachIndexed { i, t ->
                     Chip(
                         t.label,
@@ -708,7 +709,7 @@ private fun PlexLinkBox(
         }
         if (servers.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 servers.take(5).forEach { s -> Chip(s.name, selected = false, onClick = { onPick(s) }) }
             }
         }
@@ -880,7 +881,7 @@ private fun DriveSettings() {
             return@SettingBlock
         }
         AddonStatus(Store.driveInLibrary)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Show in Movies & Series", color = Palette.Muted, modifier = Modifier.width(190.dp))
             Chip("On", Store.driveInLibrary, onClick = {
                 Store.updateDrive(show = true)
@@ -894,7 +895,7 @@ private fun DriveSettings() {
         if (Store.driveInLibrary) {
             Spacer(Modifier.height(12.dp))
             val drives = remember { LocalFiles.drives() }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Which drive", color = Palette.Muted, modifier = Modifier.width(190.dp))
                 Chip("Any plugged-in drive", Store.driveRoot.isBlank(), onClick = {
                     Store.updateDrive(root = "")
@@ -933,7 +934,7 @@ private fun LocalFilesBox(selected: String, onSelect: (String) -> Unit) {
     }
     val drives = remember { LocalFiles.drives() }
     Text("Where are your videos?", color = Palette.Muted, style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Chip("All drives", selected.isBlank(), onClick = { onSelect("") })
         drives.forEach { d -> Chip(d.name, selected == d.path, onClick = { onSelect(d.path) }) }
     }

@@ -56,7 +56,7 @@ object Cloud {
             runCatching {
                 postForm(
                     "https://securetoken.googleapis.com/v1/token?key=$apiKey",
-                    "grant_type=refresh_token&refresh_token=$refresh",
+                    okhttp3.FormBody.Builder().add("grant_type", "refresh_token").add("refresh_token", refresh).build(),
                 )
             }.getOrNull()?.let {
                 JSONObject().put("idToken", it.getString("id_token"))
@@ -78,8 +78,9 @@ object Cloud {
     private suspend fun postJson(url: String, body: JSONObject, bearer: String? = null): JSONObject =
         send(Request.Builder().url(url).post(body.toString().toRequestBody(json)), bearer)
 
-    private suspend fun postForm(url: String, form: String): JSONObject =
-        send(Request.Builder().url(url).post(form.toRequestBody("application/x-www-form-urlencoded".toMediaType())), null)
+    /** Form POST; FormBody encodes the values properly. */
+    private suspend fun postForm(url: String, form: okhttp3.FormBody): JSONObject =
+        send(Request.Builder().url(url).post(form), null)
 
     private suspend fun send(b: Request.Builder, bearer: String?): JSONObject = withContext(Dispatchers.IO) {
         if (bearer != null) b.header("Authorization", "Bearer $bearer")
@@ -87,6 +88,9 @@ object Cloud {
             val text = r.body?.string().orEmpty()
             if (r.code == 404) throw NotFound()
             if (r.code == 412 || r.code == 409) throw Conflict()
+            // Firestore reports a failed precondition ("only if unchanged") as 400 FAILED_PRECONDITION.
+            val status = runCatching { JSONObject(text).getJSONObject("error").optString("status") }.getOrNull()
+            if (status == "FAILED_PRECONDITION" || status == "ALREADY_EXISTS" || status == "ABORTED") throw Conflict()
             if (!r.isSuccessful) {
                 val msg = runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrNull()
                 throw IOException("Firebase: ${msg ?: "HTTP ${r.code}"}")

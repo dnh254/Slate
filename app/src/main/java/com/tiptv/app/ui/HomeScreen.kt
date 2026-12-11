@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -179,11 +180,13 @@ private data class HeroInfo(
 private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
     val ctx = LocalContext.current
     var index by remember { mutableIntStateOf(0) }
+    // Rotates every 10 s, but holds still while you're on its buttons.
+    var heroFocused by remember { mutableStateOf(false) }
     LaunchedEffect(items) {
         if (items.size > 1) {
             while (true) {
                 delay(10_000)
-                index = (index + 1) % items.size
+                if (!heroFocused) index = (index + 1) % items.size
             }
         }
     }
@@ -207,7 +210,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
     }
     val fav = Store.isFavorite(MediaKind.MOVIE, m.id)
 
-    Box(Modifier.fillMaxWidth().height(440.dp)) {
+    Box(Modifier.fillMaxWidth().height(440.dp).onFocusChanged { heroFocused = it.hasFocus }) {
         Crossfade(targetState = backdrop ?: m.poster, label = "hero") { url ->
             AsyncImage(
                 model = url,

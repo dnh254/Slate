@@ -21,7 +21,7 @@ You don't need Android Studio. Every push to `main` runs **GitHub Actions** (`.g
 The newest APK is always available at:
 
 ```
-https://github.com/<your-user>/<your-repo>/releases/latest/download/Slate.apk
+https://github.com/dnh254/Slate/releases/latest/download/Slate.apk
 ```
 
 > Make the repository **public** so the TV can download that link without signing in. The code contains no passwords: you enter your sources on the TV.
@@ -144,7 +144,7 @@ Press **▼** while watching (or the CC / Menu key) to open it:
 
 | Where | Key | Action |
 |---|---|---|
-| Anywhere | ▲ (from the top of a screen) | Reach the top bar: Home, Live TV, TV Guide, Movies, Series, My List, then Search and Settings on the right |
+| Anywhere | ▲ ▲ (press twice quickly) | Jump straight to the top bar: Home, Movies, Series, Live TV, TV Guide, My List, then Search and Settings on the right. A single ▲ from the top row of a screen gets there too |
 | TV Guide | ◀ / ▶ | Move through shows; the timeline scrolls by itself |
 | TV Guide | OK | Show on now: watch live. Past show with ⟲: watch it from catch-up |
 | Live player | ▲ / ▼, CH+ / CH− | Previous or next channel (during catch-up: back to live) |

@@ -222,6 +222,18 @@ object CloudSync {
 
     /** Returns true if this device's copy was replaced. */
     private suspend fun syncSection(gid: String, key: ByteArray, s: String, keys: List<String>): Boolean {
+        // Writes are conditional on the version just read; if another device wrote in between, read again.
+        repeat(3) {
+            try {
+                return syncSectionOnce(gid, key, s, keys)
+            } catch (e: Cloud.Conflict) {
+                // retry with the newer copy
+            }
+        }
+        return false
+    }
+
+    private suspend fun syncSectionOnce(gid: String, key: ByteArray, s: String, keys: List<String>): Boolean {
         val path = "groups/$gid/sections/$s"
         val local = meta.getLong("mod_$s", 0L)
         val remote = Cloud.read(path, key)
@@ -233,7 +245,7 @@ object CloudSync {
             }
             remote == null || local > remote.updated -> {
                 val stamp = if (local > 0) local else System.currentTimeMillis()
-                Cloud.write(path, key, exportValues(keys).toString(), stamp)
+                Cloud.write(path, key, exportValues(keys).toString(), stamp, ifVersion = remote?.version ?: "")
                 meta.edit().putLong("mod_$s", stamp).apply()
                 false
             }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
@@ -88,7 +90,10 @@ fun isTouchDevice(context: Context): Boolean {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvCanvas(content: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Phones: keep clear of camera cutouts and system bars. (TVs have none.)
+    val touch = isTouchDevice(androidx.compose.ui.platform.LocalContext.current)
+    val insets = if (touch) Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing) else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(insets)) {
         val base = LocalDensity.current
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()

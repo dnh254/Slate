@@ -47,13 +47,18 @@ object Updater {
         val tag = o.optString("tag_name") // "v1.0.42": the last number is the build number
         val code = tag.substringAfterLast('.').filter { it.isDigit() }.toIntOrNull() ?: return@withContext null
         val assets = o.optJSONArray("assets")
+        // Prefer the asset named exactly Slate.apk; any other .apk only as a fallback.
         var url: String? = null
+        var anyApk: String? = null
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.optJSONObject(i) ?: continue
-                if (a.optString("name").endsWith(".apk", ignoreCase = true)) url = a.optString("browser_download_url")
+                val name = a.optString("name")
+                if (name == "Slate.apk") url = a.optString("browser_download_url")
+                else if (name.endsWith(".apk", ignoreCase = true)) anyApk = a.optString("browser_download_url")
             }
         }
+        if (url == null) url = anyApk
         val release = if (code > BuildConfig.VERSION_CODE && url != null) {
             Release(code, o.optString("name").ifBlank { tag }, url, o.optString("body").ifBlank { null })
         } else null
@@ -81,14 +86,17 @@ object Updater {
         try {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
+            // Download to a .tmp file and rename only when complete, so a cut-off download can never
+            // be handed to the installer.
             val file = File(dir, "Slate-${r.versionCode}.apk")
+            val tmp = File(dir, "Slate-${r.versionCode}.apk.tmp")
             withContext(Dispatchers.IO) {
                 Http.client.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { resp ->
                     if (!resp.isSuccessful) throw IOException("Download failed (HTTP ${resp.code})")
                     val body = resp.body ?: throw IOException("Empty download")
                     val total = body.contentLength()
                     body.byteStream().use { input ->
-                        file.outputStream().use { out ->
+                        tmp.outputStream().use { out ->
                             val buf = ByteArray(64 * 1024)
                             var done = 0L
                             var lastShown = 0L
@@ -107,6 +115,7 @@ object Updater {
                     }
                 }
             }
+            if (!tmp.renameTo(file)) throw IOException("Couldn't save the download")
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             context.startActivity(
                 Intent(Intent.ACTION_VIEW)

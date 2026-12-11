@@ -74,3 +74,16 @@ jobs:
             gh release create latest --title "Slate (always the newest build)" \
               --notes "Fixed download link for Downloader. Updated by every build." --latest=false
           gh release upload latest Slate.apk --clobber
+
+      # Code-quality report (Android lint). Runs after the release is published and never blocks it;
+      # the report is attached to the run as an artifact.
+      - name: Lint
+        continue-on-error: true
+        run: gradle lintDebug
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore

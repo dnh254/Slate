@@ -107,7 +107,7 @@ class Nav {
 
     fun back(): Boolean {
         if (stack.size > 1) {
-            stack.removeAt(stack.lastIndex)
+            forget(stack.removeAt(stack.lastIndex))
             return true
         }
         if (stack[0] != Route.Home) {
@@ -119,7 +119,12 @@ class Nav {
 
     fun root(route: Route) {
         stack.add(route)
-        while (stack.size > 1) stack.removeAt(0)
+        while (stack.size > 1) forget(stack.removeAt(0))
+    }
+
+    /** Drops the saved state of a detail page once it leaves the back stack (keeps memory flat). */
+    private fun forget(route: Route) {
+        if (route is Route.SeriesInfo && stack.none { it == route }) states.remove("series:${route.series.id}")
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -218,10 +223,8 @@ private fun UpdatePrompt(modifier: Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
-    LaunchedEffect(r.versionCode) {
-        delay(200)
-        runCatching { first.requestFocus() }
-    }
+    // Doesn't grab focus (that would hijack the remote mid-browse); reach it with the D-pad, or use
+    // Settings → About → Check for updates.
     Column(modifier.width(340.dp).glass(RoundedCornerShape(16.dp)).padding(18.dp)) {
         Text("Update available", style = MaterialTheme.typography.titleMedium)
         Text("${r.name} is ready to install.", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
