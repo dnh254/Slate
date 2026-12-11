@@ -127,6 +127,11 @@ fun LiveScreen(nav: Nav) {
         Playback.playChannels(ctx, list, index)
     }
 
+    if (MobileApp) {
+        MobileLiveLayout(st, cats, channels, now, preview, { selectCategory(it) }, { list, i -> watch(list, i) })
+        return
+    }
+
     Row(Modifier.fillMaxSize()) {
         // Categories
         Column(Modifier.width(210.dp).fillMaxHeight().background(Palette.Panel).padding(top = 24.dp)) {

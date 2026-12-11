@@ -89,7 +89,7 @@ fun SearchScreen(nav: Nav) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
-            Column(Modifier.padding(start = 40.dp, end = 40.dp, top = 36.dp, bottom = 8.dp)) {
+            Column(Modifier.padding(start = Gutter, end = Gutter, top = if (MobileApp) 16.dp else 36.dp, bottom = 8.dp)) {
                 Text("Search", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(14.dp))
                 TvTextField(
@@ -99,7 +99,7 @@ fun SearchScreen(nav: Nav) {
                     leadingIcon = Icons.Rounded.Search,
                     imeAction = ImeAction.Search,
                     onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
-                    modifier = Modifier.fillMaxWidth(0.75f),
+                    modifier = Modifier.fillMaxWidth(if (MobileApp) 1f else 0.75f),
                     focusRequester = field,
                 )
             }
@@ -109,7 +109,7 @@ fun SearchScreen(nav: Nav) {
                 Text(
                     "Nothing found for “${st.query.trim()}”",
                     color = Palette.Muted,
-                    modifier = Modifier.padding(horizontal = 40.dp, vertical = 24.dp),
+                    modifier = Modifier.padding(horizontal = Gutter, vertical = 24.dp),
                 )
             }
         }
@@ -146,12 +146,12 @@ fun FavoritesScreen(nav: Nav) {
         EmptyState("No favorites yet.\nOpen a channel, movie or series and choose Favorite.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 24.dp, bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (MobileApp) 12.dp else 24.dp, bottom = 40.dp)) {
         item {
             Text(
                 "Favorites",
                 style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(start = 40.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = Gutter, bottom = 4.dp),
             )
         }
         item {

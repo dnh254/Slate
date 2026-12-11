@@ -48,24 +48,30 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: gradle assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} --stacktrace
 
-      - name: Rename APK
+      - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Slate.apk
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk Slate.apk
+          cp app/build/outputs/apk/mobile/release/app-mobile-release.apk Slate-Mobile.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: Slate-1.0.${{ github.run_number }}
-          path: Slate.apk
+          path: |
+            Slate.apk
+            Slate-Mobile.apk
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Slate 1.0.${{ github.run_number }}
-          files: Slate.apk
+          files: |
+            Slate.apk
+            Slate-Mobile.apk
           make_latest: true
 
-      # Fixed link for the Downloader code: https://github.com/dnh254/Slate/releases/download/latest/Slate.apk
+      # Fixed links for Downloader: .../releases/download/latest/Slate.apk (Google TV)
+      # and .../releases/download/latest/Slate-Mobile.apk (phones and tablets).
       - name: Update the "latest" download
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,17 +79,17 @@ jobs:
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --title "Slate (always the newest build)" \
               --notes "Fixed download link for Downloader. Updated by every build." --latest=false
-          gh release upload latest Slate.apk --clobber
+          gh release upload latest Slate.apk Slate-Mobile.apk --clobber
 
       # Code-quality report (Android lint). Runs after the release is published and never blocks it;
       # the report is attached to the run as an artifact.
       - name: Lint
         continue-on-error: true
-        run: gradle lintDebug
+        run: gradle lintTvDebug lintMobileDebug
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore

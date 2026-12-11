@@ -150,6 +150,11 @@ private fun BrowseLayout(
         scope.launch { runCatching { st.grid.scrollToItem(0) } }
     }
 
+    if (MobileApp) {
+        MobileBrowseLayout(st, title, subtitle, categories, count, emptyText, { select(it) }, cell)
+        return
+    }
+
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(210.dp).fillMaxHeight().background(Palette.Panel).padding(top = 24.dp)) {
             Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(horizontal = 18.dp))

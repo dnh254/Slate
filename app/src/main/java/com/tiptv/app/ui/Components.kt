@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -94,9 +95,15 @@ fun FocusCard(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    // Touch screens: a slight press-in while a finger is down.
+    val pressed by source.collectIsPressedAsState()
     // Eased (not springy) so moving through rows glides instead of jittering.
     val scale by animateFloatAsState(
-        if (focused) focusScale else 1f,
+        when {
+            focused -> focusScale
+            pressed -> 0.96f
+            else -> 1f
+        },
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "focusScale",
     )
@@ -410,7 +417,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
-        modifier = modifier.padding(start = 40.dp, top = 18.dp, bottom = 4.dp),
+        modifier = modifier.padding(start = Gutter, top = 18.dp, bottom = 4.dp),
     )
 }
 
@@ -421,7 +428,7 @@ fun <T> RowSection(title: String, list: List<T>, itemContent: @Composable (T) ->
     Column {
         SectionTitle(title)
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = Gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(list) { itemContent(it) }
@@ -431,7 +438,7 @@ fun <T> RowSection(title: String, list: List<T>, itemContent: @Composable (T) ->
 
 @Composable
 fun EmptyState(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(40.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().padding(Gutter), contentAlignment = Alignment.Center) {
         Text(text, color = Palette.Muted, style = MaterialTheme.typography.bodyLarge)
     }
 }

@@ -1,6 +1,6 @@
 # Slate
 
-An IPTV and media app for Android TV / Google TV (built for the TCL C6K).
+An IPTV and media app for Google TV / Android TV, with a separate touch version for Android phones and tablets.
 
 - **Sources:** Xtream Codes, M3U playlists, Jellyfin and Plex. You can add several and switch between them.
 - **Live TV:** categories, favorites, recently watched, channel zapping with ▲/▼ or CH+/CH−, and typing a channel number.
@@ -15,30 +15,28 @@ An IPTV and media app for Android TV / Google TV (built for the TCL C6K).
 
 You don't need Android Studio. Every push to `main` runs **GitHub Actions** (`.github/workflows/build.yml`), which:
 
-1. builds a signed release APK,
-2. attaches it to a GitHub Release named `v1.0.<build number>`.
+1. builds two signed release APKs: **Slate.apk** for Google TV / Android TV and **Slate-Mobile.apk** for phones and tablets,
+2. attaches both to a GitHub Release named `v1.0.<build number>`.
 
-The newest APK is always available at:
+The newest APKs are always available at:
 
 ```
-https://github.com/dnh254/Slate/releases/latest/download/Slate.apk
+https://github.com/dnh254/Slate/releases/download/latest/Slate.apk
+https://github.com/dnh254/Slate/releases/download/latest/Slate-Mobile.apk
 ```
 
-> Make the repository **public** so the TV can download that link without signing in. The code contains no passwords: you enter your sources on the TV.
+> Make the repository **public** so devices can download those links without signing in. The code contains no passwords: you enter your sources in the app.
 
 ### Keeping updates installable (signing)
 
-Android only installs an update over an existing app when both were signed with the same key. The workflow handles this in one of two ways:
+Android only installs an update over an existing app when both were signed with the same key. Builds are signed with a permanent key from four repository secrets (*Settings → Secrets and variables → Actions*): `KEYSTORE_BASE64` (the `.jks` file, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. If they're missing, the build stops instead of producing an APK that couldn't update the installed app.
 
-- **Simple (default):** the first build generates a key and stores it in the GitHub Actions cache. GitHub removes cache entries that go unused for 7 days. If that happens, the next build uses a new key, and you'll have to uninstall the old app before installing the update (you'll lose favorites and history).
-- **Permanent (recommended):** add four repository secrets (*Settings → Secrets and variables → Actions*): `KEYSTORE_BASE64` (your `.jks` file, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
-
-## Installing on the TCL C6K (Google TV)
+## Installing on Google TV
 
 1. **Turn on developer mode:** *Settings → System → About*, then click **Android TV OS build** 7 times.
 2. Install **Downloader** (by AFTVnews) from the Play Store.
 3. *Settings → Apps → Security & restrictions → Unknown sources* and turn on **Downloader**.
-4. Open Downloader and enter the `releases/latest/download/Slate.apk` URL above (or a short link to it). Then choose **Install**.
+4. Open Downloader and enter the `Slate.apk` URL above. Then choose **Install**.
 5. Slate appears in your apps row. Press and hold it to move it to your favorites.
 
 Shortcut: type the Downloader code **2879284** instead of the URL. It always gets the newest build.
@@ -56,11 +54,12 @@ adb install -r Slate.apk
 
 ## Phones and tablets
 
-The same APK also runs on Android phones and tablets (Android 8 or newer). Open the `Slate.apk` link in the phone's browser, allow the browser to install apps when asked, and install.
+Phones and tablets (Android 8 or newer) have their own app, **Slate Mobile**. Open the `Slate-Mobile.apk` link above in the phone's browser, allow the browser to install apps when asked, and install. It updates itself the same way as the TV app.
 
-- The app runs in landscape, with the same layout as on the TV, scaled to fit the screen.
-- Tap anything to open it. In the TV Guide, swipe left or right to move through time.
+- A touch layout made for the phone: a tab bar at the bottom (Home, Movies, Series, Live TV, My List), full-size text and buttons, swipeable featured titles, and poster grids that fit the screen. It works upright or sideways; the player always plays in landscape.
+- Live TV plays the channel you tap in a preview at the top; tap **Watch** (or the preview) for full screen. The TV Guide is a button at the top of Live TV.
 - In the player, tap the video to show the controls. Extra buttons appear with them: **Guide**, **▲ Channel**, **▼ Channel** on live TV, and **Subtitles** in movies and episodes.
+- It's a separate app from the TV version. Pair it with the TV under **Settings → Sync devices** to share sources, keys, favorites and progress.
 
 ## Your own videos (USB SSD / flash drive)
 

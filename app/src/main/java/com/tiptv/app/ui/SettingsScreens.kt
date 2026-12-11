@@ -81,7 +81,7 @@ fun SettingsScreen(nav: Nav) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 32.dp),
+        contentPadding = PaddingValues(horizontal = Gutter, vertical = if (MobileApp) 16.dp else 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
@@ -588,8 +588,8 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
     }
 
     Row(Modifier.fillMaxSize().background(Palette.Bg)) {
-        // Branding panel
-        Column(
+        // Branding panel (TV only; phones are too narrow for a side panel)
+        if (!MobileApp) Column(
             Modifier.width(300.dp).fillMaxHeight().background(Palette.Panel).padding(36.dp),
             verticalArrangement = Arrangement.Center,
         ) {
@@ -613,8 +613,12 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
         // Form
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                .padding(horizontal = 48.dp, vertical = 36.dp)
+                .padding(horizontal = if (MobileApp) 20.dp else 48.dp, vertical = if (MobileApp) 24.dp else 36.dp)
         ) {
+            if (MobileApp) {
+                Wordmark(32.sp)
+                Spacer(Modifier.height(20.dp))
+            }
             Text(if (existing == null) "Add a source" else "Edit source", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(18.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -136,7 +136,7 @@ class Nav {
 
 /** Top-level gate: onboarding → loading → main shell. */
 @Composable
-fun TiptvRoot() {
+fun TiptvRoot(shell: @Composable () -> Unit = { MainShell() }) {
     var overlay by remember { mutableStateOf<Route?>(null) }
 
     LaunchedEffect(Unit) {
@@ -160,7 +160,7 @@ fun TiptvRoot() {
     }
 
     when (val s = Repo.state) {
-        LoadState.Ready -> MainShell()
+        LoadState.Ready -> shell()
         is LoadState.Failed -> ErrorScreen(
             message = s.message,
             onEdit = { Store.active?.let { overlay = Route.EditPlaylist(it) } },
@@ -225,7 +225,7 @@ fun MainShell() {
 
 /** "Update available" card: downloads the new version and opens Android's installer. */
 @Composable
-private fun UpdatePrompt(modifier: Modifier) {
+internal fun UpdatePrompt(modifier: Modifier) {
     val r = Updater.available ?: return
     if (Updater.dismissed) return
     val ctx = LocalContext.current

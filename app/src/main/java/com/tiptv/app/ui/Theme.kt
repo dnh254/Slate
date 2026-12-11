@@ -70,6 +70,16 @@ private val AppTypography = Typography(
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
 
+/** Phone text: a touch larger than the TV's, read at arm's length instead of across a room. */
+private val MobileTypography = AppTypography.copy(
+    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp),
+    labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+    labelSmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp),
+)
+
 /**
  * Frosted glass without a blur source: a milky grey tint, a soft sheen from the top and a thin
  * light rim. Used where there's nothing behind to blur (plain black screens, over video).
@@ -105,6 +115,12 @@ fun Modifier.frosted(shape: Shape, strong: Boolean = false): Modifier {
         .border(1.dp, Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x14FFFFFF), Color(0x24FFFFFF))), shape)
 }
 
+/** True in Slate Mobile (the phone/tablet app); false in the TV app. */
+val MobileApp: Boolean = com.tiptv.app.BuildConfig.MOBILE
+
+/** Side margin of screens: roomy on a TV, tight on a phone. */
+val Gutter = if (MobileApp) 16.dp else 40.dp
+
 /** True on phones and tablets (touch screen, not a TV). */
 fun isTouchDevice(context: Context): Boolean {
     val ui = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
@@ -132,7 +148,9 @@ fun TvCanvas(content: @Composable () -> Unit) {
             content()
             return@BoxWithConstraints
         }
-        val density = minOf(w / 960f, h / 540f)
+        // Slate Mobile only uses this inside the player, on a smaller design canvas so the
+        // controls come out big enough for fingers on a phone.
+        val density = if (MobileApp) minOf(w / 720f, h / 405f) else minOf(w / 960f, h / 540f)
         CompositionLocalProvider(
             LocalDensity provides Density(density, base.fontScale),
             LocalBringIntoViewSpec provides CalmScrolling,
@@ -179,7 +197,7 @@ fun TiptvTheme(transparent: Boolean = false, content: @Composable () -> Unit) {
             outline = Palette.Faint,
             error = Palette.Danger,
         ),
-        typography = AppTypography,
+        typography = if (MobileApp) MobileTypography else AppTypography,
     ) {
         Surface(color = if (transparent) Color.Transparent else Palette.Bg, contentColor = Palette.Text) { content() }
     }

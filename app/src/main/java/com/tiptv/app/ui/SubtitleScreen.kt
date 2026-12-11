@@ -77,7 +77,7 @@ fun SubtitleScreen(item: VodItem, nav: Nav) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 32.dp),
+        contentPadding = PaddingValues(horizontal = Gutter, vertical = if (MobileApp) 16.dp else 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {

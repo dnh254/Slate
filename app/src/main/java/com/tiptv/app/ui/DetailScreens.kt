@@ -282,7 +282,7 @@ fun CastRow(people: List<CastMember>) {
     Column {
         SectionTitle("Cast")
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = Gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(people) { p ->
@@ -305,12 +305,12 @@ fun CastRow(people: List<CastMember>) {
     }
 }
 
-private fun genreSet(g: String?): Set<String> =
+internal fun genreSet(g: String?): Set<String> =
     g?.split(',', '/', '|')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
 
 /** Opens the OpenSubtitles picker for [item]; hidden when the add-on isn't set up. */
 @Composable
-private fun SubtitlesAction(item: VodItem, nav: Nav, suffix: String? = null) {
+internal fun SubtitlesAction(item: VodItem, nav: Nav, suffix: String? = null) {
     if (!OpenSubtitles.enabled) return
     val chosen = Store.subtitleChoices.containsKey(item.key)
     IconAction(
@@ -348,6 +348,11 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
     LaunchedEffect(Unit) {
         delay(120)
         runCatching { playFocus.requestFocus() }
+    }
+
+    if (MobileApp) {
+        MobileMovieBody(movie, d, item, entry, resumable, watched, fav, similar, nav)
+        return
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -498,6 +503,11 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
             delay(120)
             runCatching { playFocus.requestFocus() }
         }
+    }
+
+    if (MobileApp) {
+        MobileSeriesBody(series, d, error, seasonNumbers, season, { st.season = it }, episodes, resumeTarget, fav, similar, nav)
+        return
     }
 
     Box(Modifier.fillMaxSize()) {

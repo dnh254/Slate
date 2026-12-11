@@ -47,18 +47,14 @@ object Updater {
         val tag = o.optString("tag_name") // "v1.0.42": the last number is the build number
         val code = tag.substringAfterLast('.').filter { it.isDigit() }.toIntOrNull() ?: return@withContext null
         val assets = o.optJSONArray("assets")
-        // Prefer the asset named exactly Slate.apk; any other .apk only as a fallback.
+        // Only this app's own APK: Slate.apk (TV) or Slate-Mobile.apk (phones/tablets).
         var url: String? = null
-        var anyApk: String? = null
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.optJSONObject(i) ?: continue
-                val name = a.optString("name")
-                if (name == "Slate.apk") url = a.optString("browser_download_url")
-                else if (name.endsWith(".apk", ignoreCase = true)) anyApk = a.optString("browser_download_url")
+                if (a.optString("name") == BuildConfig.APK_NAME) url = a.optString("browser_download_url")
             }
         }
-        if (url == null) url = anyApk
         val release = if (code > BuildConfig.VERSION_CODE && url != null) {
             Release(code, o.optString("name").ifBlank { tag }, url, o.optString("body").ifBlank { null })
         } else null

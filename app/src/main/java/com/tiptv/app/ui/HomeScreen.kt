@@ -97,7 +97,7 @@ fun HomeScreen(nav: Nav) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
             if (featured.isNotEmpty()) {
-                Hero(featured, nav, heroFocus)
+                if (MobileApp) MobileHero(featured, nav) else Hero(featured, nav, heroFocus)
             } else {
                 WelcomeHeader(nav, heroFocus, lib.channels.size)
             }
@@ -304,7 +304,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
 
 @Composable
 private fun WelcomeHeader(nav: Nav, focus: FocusRequester, channelCount: Int) {
-    Column(Modifier.fillMaxWidth().padding(start = 40.dp, top = 48.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = Gutter, top = if (MobileApp) 72.dp else 48.dp, bottom = 12.dp)) {
         Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
         Spacer(Modifier.height(6.dp))
         Text(Store.active?.name ?: "Slate", style = MaterialTheme.typography.displaySmall)

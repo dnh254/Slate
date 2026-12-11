@@ -23,6 +23,24 @@ android {
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${System.getenv("FIREBASE_PROJECT_ID").orEmpty().trim()}\"")
     }
 
+    // Two apps from one codebase: "tv" (Android TV / Google TV; keeps the original package so
+    // existing installs keep updating) and "mobile" (phones and tablets with their own touch
+    // layout; a separate package, so it installs alongside).
+    flavorDimensions += "device"
+    productFlavors {
+        create("tv") {
+            dimension = "device"
+            buildConfigField("boolean", "MOBILE", "false")
+            buildConfigField("String", "APK_NAME", "\"Slate.apk\"")
+        }
+        create("mobile") {
+            dimension = "device"
+            applicationIdSuffix = ".mobile"
+            buildConfigField("boolean", "MOBILE", "true")
+            buildConfigField("String", "APK_NAME", "\"Slate-Mobile.apk\"")
+        }
+    }
+
     signingConfigs {
         create("release") {
             val ks = System.getenv("TIPTV_KEYSTORE")
@@ -87,7 +105,7 @@ dependencies {
 }
 
 // Fail closed: refuse to package a release APK without the permanent signing key.
-tasks.matching { it.name == "packageRelease" }.configureEach {
+tasks.matching { it.name.startsWith("package") && it.name.endsWith("Release") }.configureEach {
     doFirst {
         if (System.getenv("TIPTV_KEYSTORE").isNullOrBlank()) {
             throw GradleException("Release signing key missing (TIPTV_KEYSTORE). Refusing to build an APK that can't update the installed app.")
