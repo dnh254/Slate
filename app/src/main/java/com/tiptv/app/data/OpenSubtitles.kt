@@ -32,7 +32,9 @@ object OpenSubtitles {
 
     private var token: String? = null
     private var tokenFor: String? = null
-    private val links = ConcurrentHashMap<Long, String>()
+    /** fileId -> (download link, when fetched). OpenSubtitles links stop working after a few hours. */
+    private val links = ConcurrentHashMap<Long, Pair<String, Long>>()
+    private const val LINK_TTL_MS = 2 * 3_600_000L
 
     val enabled: Boolean get() = Store.osApiKey.isNotBlank()
 
@@ -117,12 +119,12 @@ object OpenSubtitles {
 
     /** Temporary download URL (.srt) for [fileId]. Counts against the account's daily quota. */
     suspend fun downloadLink(fileId: Long): String {
-        links[fileId]?.let { return it }
+        links[fileId]?.let { (link, at) -> if (System.currentTimeMillis() - at < LINK_TTL_MS) return link }
         ensureLogin()
         val body = JSONObject().put("file_id", fileId).put("sub_format", "srt").toString()
         val r = JSONObject(Http.postJson("$API/download", body, headers()))
         val link = r.str("link") ?: throw IOException(r.str("message") ?: "OpenSubtitles download limit reached")
-        links[fileId] = link
+        links[fileId] = link to System.currentTimeMillis()
         return link
     }
 }

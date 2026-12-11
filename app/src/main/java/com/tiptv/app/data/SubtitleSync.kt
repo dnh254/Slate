@@ -77,6 +77,8 @@ object SubtitleParser {
         }
     }.replace(Regex("""\{\\[^}]*\}"""), "")
 
+    private val assDrawing = Regex("""\{[^}]*\\p[1-9][^}]*\}.*?(\{[^}]*\\p0[^}]*\}|$)""")
+
     private fun parseAss(text: String): List<SubCue> {
         val out = ArrayList<SubCue>()
         var format: List<String>? = null
@@ -100,6 +102,8 @@ object SubtitleParser {
             val end = clock(fields[f.indexOf("end").takeIf { it >= 0 } ?: continue]) ?: continue
             var body = fields[f.indexOf("text").takeIf { it >= 0 } ?: continue]
             // Italic override tags become <i>; everything else in {...} is dropped.
+            // Vector drawings ({\p1} ... {\p0}) are shapes, not text: drop them entirely.
+            body = body.replace(assDrawing, "")
             body = body.replace("{\\i1}", "<i>").replace("{\\i0}", "</i>")
                 .replace(Regex("""\{[^}]*\}"""), "")
                 .replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")

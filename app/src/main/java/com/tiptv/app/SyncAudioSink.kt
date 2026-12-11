@@ -117,6 +117,10 @@ class SyncAudioSink(delegate: AudioSink, private val track: SpeechTrack) : Forwa
 
     override fun reset() {
         resetAnalysis()
+        synchronized(posLock) {
+            lastPosUs = Long.MIN_VALUE // the next clock reading starts fresh
+            lastPosAt = 0L
+        }
         super.reset()
     }
 

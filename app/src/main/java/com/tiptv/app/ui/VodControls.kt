@@ -198,6 +198,7 @@ private fun SeekBar(
     val focused by source.collectIsFocusedAsState()
     val dur = ui.durationMs.coerceAtLeast(1)
     val played = (ui.positionMs.toFloat() / dur).coerceIn(0f, 1f)
+    val buffered = (ui.bufferedMs.toFloat() / dur).coerceIn(0f, 1f)
 
     BoxWithConstraints(
         Modifier
@@ -224,7 +225,7 @@ private fun SeekBar(
             }
             .focusable(interactionSource = source)
             .pointerInput(dur) {
-                detectTapGestures { o -> onSeekTo((o.x / size.width * dur).toLong()) }
+                detectTapGestures { o -> onSeekTo((o.x / size.width * dur).toLong().coerceIn(0, dur)) }
             }
             .pointerInput(dur) {
                 detectHorizontalDragGestures { change, _ ->
@@ -234,7 +235,9 @@ private fun SeekBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         val trackH = if (focused) 5.dp else 3.dp
-        Box(Modifier.fillMaxWidth().height(trackH).background(Color(0xE6FFFFFF), RoundedCornerShape(3.dp)))
+        // Track: dim white, the buffered part brighter, then the played part in red.
+        Box(Modifier.fillMaxWidth().height(trackH).background(Color(0x59FFFFFF), RoundedCornerShape(3.dp)))
+        Box(Modifier.fillMaxWidth(buffered).height(trackH).background(Color(0xD9FFFFFF), RoundedCornerShape(3.dp)))
         Box(Modifier.fillMaxWidth(played).height(trackH).background(SeekRed, RoundedCornerShape(3.dp)))
         val thumb = if (focused) 20.dp else 15.dp
         Box(

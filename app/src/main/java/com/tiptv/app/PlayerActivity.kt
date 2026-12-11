@@ -162,6 +162,8 @@ class PlayerActivity : ComponentActivity() {
     private var panelOpen by mutableStateOf(false)
     private var panelState by mutableStateOf<SubPanelState?>(null)
     private var extSubs: List<ExtSub> = emptyList()
+    /** Subtitle files only the player itself can show; loaded on request from the menu. */
+    private var fallbackSubs: List<MediaItem.SubtitleConfiguration> = emptyList()
     private var activeExt: ExtSub? = null
     private var shownCues: List<SubCue> = emptyList()
     private var extLoaded = false
@@ -849,20 +851,40 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * With in-app decoding forced on, a Dolby/DTS track this TV can't decode in software would play
-     * silently. In that case rebuild the player with passthrough allowed. Returns true if it did.
+     * Audio formats this TV couldn't decode in the app (e.g. some DTS / TrueHD), remembered per
+     * format so they go straight to the TV's own decoder next time, while other formats still get
+     * in-app decoding (needed for subtitle auto-sync).
      */
+    private val audioPrefs by lazy { getSharedPreferences("audio_fallback", MODE_PRIVATE) }
+    private fun passthroughMimes(): Set<String> = audioPrefs.getStringSet("mimes", emptySet()).orEmpty()
+    /** In-app decoding was switched off for the current video because of its audio format. */
+    private var fellBack = false
+
+    /** Returns true if it rebuilt the player for the current tracks. */
     private fun checkAudioSupport(tracks: Tracks): Boolean {
-        if (!decodeAudio) return false
         val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        if (audio.isEmpty() || audio.any { it.isSupported }) return false
-        decodeAudio = false
-        // Not from inside the player's own listener callback.
-        handler.post { rebuildWithPassthrough() }
-        return true
+        if (audio.isEmpty()) return false
+        val mimes = audio.flatMap { g -> (0 until g.length).mapNotNull { g.getTrackFormat(it).sampleMimeType } }.toSet()
+        val known = passthroughMimes()
+        if (decodeAudio && (audio.none { it.isSupported } || (mimes.isNotEmpty() && mimes.all { it in known }))) {
+            // In-app decoding can't play this audio: remember the format and use the TV's decoder.
+            audioPrefs.edit().putStringSet("mimes", known + mimes).apply()
+            decodeAudio = false
+            fellBack = true
+            handler.post { rebuildPlayer(note = true) } // not from inside the player's own callback
+            return true
+        }
+        if (!decodeAudio && fellBack && Store.autoSyncSubs && mimes.isNotEmpty() && mimes.none { it in known }) {
+            // A later video has a format that decodes fine in the app: switch back for auto-sync.
+            decodeAudio = true
+            fellBack = false
+            handler.post { rebuildPlayer(note = false) }
+            return true
+        }
+        return false
     }
 
-    private fun rebuildWithPassthrough() {
+    private fun rebuildPlayer(note: Boolean) {
         if (finished || isDestroyed) return
         val params = player.trackSelectionParameters
         val item = player.currentMediaItem
@@ -878,7 +900,12 @@ class PlayerActivity : ComponentActivity() {
         }
         speech.clear()
         offsetEstimates.clear()
-        status("This audio is played by your TV's own decoder – subtitle auto-sync is off for it", 5000)
+        // Downloaded subtitles are drawn by us: keep them running on the new player.
+        if (activeExt != null) {
+            handler.removeCallbacks(subTick)
+            handler.post(subTick)
+        }
+        if (note) status("This audio is played by your TV's own decoder – subtitle auto-sync is off for it", 5000)
     }
 
     // ------------------------------------------------------------------ movie / episode controls
@@ -1033,6 +1060,9 @@ class PlayerActivity : ComponentActivity() {
             options += SubOption(s.id, s.label, listOfNotNull("Downloaded", languageName(s.language)).joinToString(" · "))
             if (activeExt === s) selected = s.id
         }
+        fallbackSubs.forEachIndexed { i, c ->
+            options += SubOption("fb:$i", c.label ?: "Subtitle file", listOfNotNull("Server file", languageName(c.language), "restarts the stream briefly").joinToString(" · "))
+        }
         val audio = ArrayList<SubOption>()
         var selectedAudio: String? = null
         player.currentTracks.groups.forEachIndexed { gi, g ->
@@ -1069,6 +1099,23 @@ class PlayerActivity : ComponentActivity() {
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                     .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, ti))
                     .build()
+                hidePanel()
+            }
+            id.startsWith("fb:") -> {
+                val c = fallbackSubs.getOrNull(id.removePrefix("fb:").toInt()) ?: return
+                val item = current ?: return
+                deactivateExt()
+                // Only now, because the person asked for it: reload the stream with this file.
+                val pos = player.currentPosition
+                val chosen = c.buildUpon().setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setPreferredTextLanguage(c.language)
+                    .build()
+                player.setMediaItem(mediaItem(currentUrl.ifBlank { item.url }, item.title, item.image, listOf(chosen)), pos)
+                player.prepare()
+                player.play()
                 hidePanel()
             }
             else -> {
@@ -1355,6 +1402,7 @@ class PlayerActivity : ComponentActivity() {
         // Fresh subtitle and sync state for this video.
         deactivateExt()
         extSubs = emptyList()
+        fallbackSubs = emptyList()
         extLoaded = false
         tracksSeen = false
         subsDecided = false
@@ -1418,13 +1466,9 @@ class PlayerActivity : ComponentActivity() {
                 ?: (emptyList<ExtSub>() to emptyList())
             if (current !== item) return@launch
             extSubs = parsed
-            if (fallback.isNotEmpty()) {
-                // Formats we can't draw ourselves go to the player (no timing controls for those).
-                val pos = player.currentPosition
-                player.setMediaItem(mediaItem(currentUrl.ifBlank { item.url }, item.title, item.image, fallback), pos)
-                player.prepare()
-                player.play()
-            }
+            // Formats we can't draw ourselves (e.g. TTML) are offered in the subtitle menu and only loaded
+            // if picked -- adding them now would restart the stream mid-playback.
+            fallbackSubs = fallback
             extLoaded = true
             autoChooseSubtitles()
             refreshPanel()
