@@ -54,6 +54,9 @@ object Store {
     var autoSyncSubs by mutableStateOf(true); private set
     /** OMDb API key for IMDb ratings. Blank = add-on off. */
     var omdbKey by mutableStateOf(""); private set
+    /** TheTVDB API key (and subscriber PIN if the key needs one). Blank = add-on off. */
+    var tvdbKey by mutableStateOf(""); private set
+    var tvdbPin by mutableStateOf(""); private set
     /** Show videos from a plugged-in drive in Movies and Series. */
     var driveInLibrary by mutableStateOf(true); private set
     /** Drive / folder to read (absolute path); blank = any plugged-in drive. */
@@ -102,6 +105,8 @@ object Store {
         }.getOrDefault(emptyMap())
         autoSyncSubs = prefs.getBoolean("autoSyncSubs", true)
         omdbKey = prefs.getString("omdbKey", "") ?: ""
+        tvdbKey = prefs.getString("tvdbKey", "") ?: ""
+        tvdbPin = prefs.getString("tvdbPin", "") ?: ""
         driveInLibrary = prefs.getBoolean("driveInLibrary", true)
         driveRoot = prefs.getString("driveRoot", "") ?: ""
         subTimings = runCatching {
@@ -301,6 +306,12 @@ object Store {
     fun updateAutoSyncSubs(value: Boolean) {
         autoSyncSubs = value
         prefs.edit().putBoolean("autoSyncSubs", value).apply()
+    }
+
+    fun updateTvdb(key: String, pin: String) {
+        tvdbKey = key.trim()
+        tvdbPin = pin.trim()
+        prefs.edit().putString("tvdbKey", tvdbKey).putString("tvdbPin", tvdbPin).apply()
     }
 
     fun updateOmdbKey(value: String) {

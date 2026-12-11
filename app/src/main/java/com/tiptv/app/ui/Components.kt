@@ -331,8 +331,12 @@ fun PosterCard(
  */
 @Composable
 fun rememberFallbackArt(image: String?, title: String, tv: Boolean? = null): String? {
-    if (!image.isNullOrBlank() || !Tmdb.enabled) return image
-    val found by produceState<String?>(null, title, tv) { value = Tmdb.posterFor(title, tv) }
+    if (!image.isNullOrBlank() || (!Tmdb.enabled && !com.tiptv.app.data.Tvdb.enabled)) return image
+    // TMDB first, then TheTVDB.
+    val found by produceState<String?>(null, title, tv) {
+        value = (if (Tmdb.enabled) Tmdb.posterFor(title, tv) else null)
+            ?: if (com.tiptv.app.data.Tvdb.enabled) com.tiptv.app.data.Tvdb.find(title, tv ?: false)?.poster else null
+    }
     return found
 }
 

@@ -128,6 +128,7 @@ fun SettingsScreen(nav: Nav) {
 
         item { SettingsLabel("Add-ons") }
         item { TmdbAddon() }
+        item { TvdbAddon() }
         item { ImdbAddon() }
         item { ProgressSyncAddon() }
         item { SubtitleSettings() }
@@ -979,6 +980,60 @@ private fun ImdbAddon() {
                 }
             }, icon = Icons.Rounded.Check)
         }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** TheTVDB: episode titles, plots and thumbnails for shows; fills gaps for films. */
+@Composable
+private fun TvdbAddon() {
+    var key by remember { mutableStateOf(Store.tvdbKey) }
+    var pin by remember { mutableStateOf(Store.tvdbPin) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    SettingBlock(
+        "Episodes & artwork · TheTVDB",
+        "The reference for TV episode listings: fills in episode titles, descriptions and thumbnails, and adds " +
+            "posters, backgrounds and descriptions TMDB doesn't have. Works with or without TMDB. Get an API key at " +
+            "thetvdb.com → Dashboard → API keys. Some keys also need your subscriber PIN. (TVDB has no user ratings; " +
+            "ratings come from the IMDb add-on.)",
+    ) {
+        AddonStatus(Store.tvdbKey.isNotBlank())
+        Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Field("TVDB API key", key, { key = it })
+            Field("Subscriber PIN (only if your key needs one)", pin, { pin = it })
+        }
+        Spacer(Modifier.height(12.dp))
+        PillButton(if (busy) "Checking…" else "Save", {
+            if (busy) return@PillButton
+            if (key.isBlank()) {
+                Store.updateTvdb("", "")
+                com.tiptv.app.data.Tvdb.reset()
+                Repo.clearDetailCache()
+                message = "TheTVDB turned off" to true
+                return@PillButton
+            }
+            busy = true
+            scope.launch {
+                try {
+                    com.tiptv.app.data.Tvdb.verify(key, pin)
+                    Store.updateTvdb(key, pin)
+                    com.tiptv.app.data.Tvdb.reset()
+                    Repo.clearDetailCache()
+                    message = "Saved. Episode details fill in as you open shows." to true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    message = "TheTVDB said no (${e.message ?: "error"}). Check the key, and the PIN if your key needs one." to false
+                } finally {
+                    busy = false
+                }
+            }
+        }, icon = Icons.Rounded.Check)
         message?.let { (text, ok) ->
             Spacer(Modifier.height(8.dp))
             Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)

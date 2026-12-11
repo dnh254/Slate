@@ -277,7 +277,68 @@ object Repo {
 
     private fun String?.blankToNull(): String? = if (isNullOrBlank()) null else this
 
-    private suspend fun enrichMovie(d: MovieDetail): MovieDetail {
+    /** TMDB first for films; TheTVDB fills whatever is still missing. */
+    private suspend fun enrichMovie(d0: MovieDetail): MovieDetail {
+        var d = d0
+        if (Tmdb.enabled) d = tmdbMovie(d)
+        val gaps = d.plot.isNullOrBlank() || d.backdrop.isNullOrBlank() || d.genre.isNullOrBlank() ||
+            (d.movie.poster.isNullOrBlank() && d.poster.isNullOrBlank())
+        if (Tvdb.enabled && gaps) {
+            val hit = Tvdb.find(d.movie.name, tv = false, yearHint = d.year ?: d.movie.year)
+            if (hit != null) {
+                val t = Tvdb.details(hit)
+                d = d.copy(
+                    backdrop = d.backdrop.blankToNull() ?: t.backdrop,
+                    plot = d.plot.blankToNull() ?: t.plot,
+                    genre = d.genre.blankToNull() ?: t.genres,
+                    year = d.year.blankToNull() ?: t.year,
+                    poster = d.poster.blankToNull() ?: d.movie.poster.blankToNull() ?: t.poster,
+                )
+            }
+        }
+        return d
+    }
+
+    /**
+     * Shows: TheTVDB first (it's the reference for episode listings: titles, plots, thumbnails),
+     * then TMDB for logos, cast and anything still missing.
+     */
+    private suspend fun enrichSeries(d0: SeriesDetail): SeriesDetail {
+        var d = d0
+        if (Tvdb.enabled) d = tvdbSeries(d)
+        if (Tmdb.enabled) d = tmdbSeries(d)
+        return d
+    }
+
+    private suspend fun tvdbSeries(d: SeriesDetail): SeriesDetail {
+        val s = d.series
+        val hit = Tvdb.find(s.name, tv = true, yearHint = s.year) ?: return d
+        val t = Tvdb.details(hit)
+        val byNumber = Tvdb.episodes(t.id).associateBy { it.season to it.number }
+        fun needsArt(e: Episode) = e.image.isNullOrBlank() || e.image == s.backdrop || e.image == s.cover
+        fun generic(title: String) = title.isBlank() || title.matches(Regex("""(?i)(episode\s*)?\d+|.*\bS\d+\s*E\d+\b.*"""))
+        val seasons = LinkedHashMap<Int, List<Episode>>()
+        d.seasons.forEach { (n, eps) ->
+            seasons[n] = eps.map { e ->
+                val te = byNumber[e.season to e.episode] ?: return@map e
+                e.copy(
+                    image = if (needsArt(e)) te.still ?: e.image else e.image,
+                    plot = e.plot.blankToNull() ?: te.plot,
+                    title = if (generic(e.title)) te.name ?: e.title else e.title,
+                )
+            }
+        }
+        return d.copy(
+            backdrop = d.backdrop.blankToNull() ?: t.backdrop,
+            plot = d.plot.blankToNull() ?: t.plot,
+            genre = d.genre.blankToNull() ?: t.genres,
+            seasons = seasons,
+            poster = d.poster.blankToNull() ?: s.cover.blankToNull() ?: t.poster,
+            year = d.year.blankToNull() ?: s.year.blankToNull() ?: t.year,
+        )
+    }
+
+    private suspend fun tmdbMovie(d: MovieDetail): MovieDetail {
         if (!Tmdb.enabled) return d
         val m = d.movie
         val hit = Tmdb.find(m.name, tv = false, yearHint = d.year ?: m.year) ?: return d
@@ -300,7 +361,7 @@ object Repo {
         )
     }
 
-    private suspend fun enrichSeries(d: SeriesDetail): SeriesDetail {
+    private suspend fun tmdbSeries(d: SeriesDetail): SeriesDetail {
         if (!Tmdb.enabled) return d
         val s = d.series
         val hit = Tmdb.find(s.name, tv = true, yearHint = s.year) ?: return d
