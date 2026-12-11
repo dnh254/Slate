@@ -17,6 +17,7 @@ class TiptvApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         Store.init(this)
         com.tiptv.app.data.LocalFiles.init(this)
+        com.tiptv.app.data.Imdb.init(this)
         watchDrives()
         Cloud.init(this)
         CloudSync.init(this)

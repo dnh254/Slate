@@ -52,6 +52,7 @@ import com.tiptv.app.BuildConfig
 import com.tiptv.app.Updater
 import com.tiptv.app.data.Cloud
 import com.tiptv.app.data.CloudSync
+import com.tiptv.app.data.Imdb
 import com.tiptv.app.data.JellyfinApi
 import com.tiptv.app.data.LocalFiles
 import com.tiptv.app.data.OpenSubtitles
@@ -126,6 +127,7 @@ fun SettingsScreen(nav: Nav) {
 
         item { SettingsLabel("Add-ons") }
         item { TmdbAddon() }
+        item { ImdbAddon() }
         item { ProgressSyncAddon() }
         item { SubtitleSettings() }
         item { OpenSubtitlesAddon() }
@@ -920,5 +922,51 @@ private fun LocalFilesBox(selected: String, onSelect: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Chip("All drives", selected.isBlank(), onClick = { onSelect("") })
         drives.forEach { d -> Chip(d.name, selected == d.path, onClick = { onSelect(d.path) }) }
+    }
+}
+
+/** IMDb ratings through OMDb: replaces provider ratings under posters and on detail pages. */
+@Composable
+private fun ImdbAddon() {
+    var key by remember { mutableStateOf(Store.omdbKey) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    SettingBlock(
+        "IMDb ratings · OMDb",
+        "Shows IMDb ratings under posters and on movie and series pages (your provider's own ratings are not used). " +
+            "Get a free key at omdbapi.com → API Key (the free plan allows 1,000 new titles a day; each title is looked up once " +
+            "and remembered). Works best with the TMDB add-on on, which matches titles exactly.",
+    ) {
+        AddonStatus(Store.omdbKey.isNotBlank())
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field("OMDb API key", key, { key = it }, Modifier.widthIn(max = 420.dp))
+            PillButton(if (busy) "Checking…" else "Save", {
+                if (busy) return@PillButton
+                if (key.isBlank()) {
+                    Store.updateOmdbKey("")
+                    message = "IMDb ratings turned off" to true
+                    return@PillButton
+                }
+                busy = true
+                scope.launch {
+                    try {
+                        Imdb.verify(key)
+                        Store.updateOmdbKey(key)
+                        message = "Saved. Ratings appear as you browse." to true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "OMDb said no (${e.message ?: "error"}). Check the key; new keys must be activated from the email OMDb sends." to false
+                    } finally {
+                        busy = false
+                    }
+                }
+            }, icon = Icons.Rounded.Check)
+        }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

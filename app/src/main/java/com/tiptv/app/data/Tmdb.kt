@@ -173,6 +173,34 @@ object Tmdb {
         return result.getOrNull()
     }
 
+    private val topCache = ConcurrentHashMap<Boolean, List<TmdbInfo>>()
+    private val imdbIds = ConcurrentHashMap<String, String>()
+
+    /** TMDB's all-time top rated movies ([tv] = false) or shows. Never throws. */
+    suspend fun topRated(tv: Boolean): List<TmdbInfo> {
+        if (!enabled) return emptyList()
+        topCache[tv]?.let { return it }
+        val out = ArrayList<TmdbInfo>()
+        for (page in 1..5) {
+            val o = runCatching { get("/${if (tv) "tv" else "movie"}/top_rated", "page=$page") }.getOrNull() ?: break
+            val arr = o.optJSONArray("results") ?: break
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { parseResult(it, tv) }?.let { out += it }
+        }
+        if (out.isNotEmpty()) topCache[tv] = out
+        return out
+    }
+
+    /** IMDb id ("tt0111161") for a TMDB match, or null. Never throws. */
+    suspend fun imdbId(info: TmdbInfo): String? {
+        val key = "${info.tv}|${info.id}"
+        imdbIds[key]?.let { return it.ifEmpty { null } }
+        val id = runCatching {
+            get("/${if (info.tv) "tv" else "movie"}/${info.id}/external_ids").str("imdb_id")
+        }.getOrElse { return null }
+        imdbIds[key] = id.orEmpty()
+        return id
+    }
+
     private val trendingCache = ConcurrentHashMap<Boolean, List<TmdbInfo>>()
 
     /** This week's trending movies ([tv] = false) or shows (true) on TMDB, most popular first. Never throws. */

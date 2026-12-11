@@ -38,7 +38,7 @@ object CloudSync {
         "favorites" to listOf("favorites"),
         "settings" to listOf(
             "tmdbKey", "syncProgress", "subtitlesOn", "subLang", "subSize", "subStyle",
-            "osApiKey", "osUser", "osPassword", "osAuto", "autoSyncSubs", "liveFormat", "userAgent",
+            "osApiKey", "osUser", "osPassword", "osAuto", "autoSyncSubs", "liveFormat", "userAgent", "omdbKey",
         ),
         "subChoices" to listOf("subChoices"),
         "subTimings" to listOf("subTimings"),

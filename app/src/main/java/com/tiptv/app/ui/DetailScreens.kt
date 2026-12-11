@@ -1,5 +1,7 @@
 package com.tiptv.app.ui
 
+import androidx.compose.runtime.produceState
+import com.tiptv.app.data.Imdb
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,9 +84,19 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-/** "2026 · ★ 7.7" under posters; null when there's nothing to show. */
+/** "2026 · IMDb 7.7" under posters; null when there's nothing to show. */
 fun posterMeta(year: String?, rating: String?): String? =
-    listOfNotNull(year, rating?.let { "★ $it" }).joinToString("  ·  ").ifEmpty { null }
+    listOfNotNull(year, rating?.let { "IMDb $it" }).joinToString("  ·  ").ifEmpty { null }
+
+/** IMDb rating for a title (IMDb ratings add-on), loaded when first shown; null if unknown or off. */
+@Composable
+fun imdbRating(title: String, year: String?, tv: Boolean): String? {
+    if (!Imdb.enabled) return null
+    val r by produceState(Imdb.cached(title, year, tv), title, year, tv) {
+        if (value == null) value = Imdb.rating(title, year, tv)
+    }
+    return r
+}
 
 /** "2026-10-19" -> "Oct 19, 2026" in the TV's language; anything else is returned as is. */
 fun prettyDate(value: String?): String? {
@@ -147,8 +159,11 @@ fun MetaRow(rating: String?, date: String?, genre: String?, extra: String? = nul
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (rating != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Star, null, tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                // IMDb-style yellow badge
+                Box(Modifier.background(Color(0xFFF5C518), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
+                    Text("IMDb", color = Color.Black, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.width(6.dp))
                 Text(rating, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -350,7 +365,7 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
                         TitleBlock(d?.logo, movie.name)
                         Spacer(Modifier.height(14.dp))
                         MetaRow(
-                            rating = d?.rating ?: movie.rating,
+                            rating = imdbRating(movie.name, movie.year, tv = false),
                             date = prettyDate(d?.released) ?: d?.year ?: movie.year,
                             genre = d?.genre ?: movie.genre,
                             extra = d?.duration,
@@ -395,7 +410,7 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
                             "Released" to (prettyDate(d?.released) ?: d?.year ?: movie.year),
                             "Runtime" to d?.duration,
                             "Genres" to (d?.genre ?: movie.genre),
-                            "Rating" to (d?.rating ?: movie.rating)?.let { "$it / 10" },
+                            "IMDb" to imdbRating(movie.name, movie.year, tv = false)?.let { "$it / 10" },
                             "Director" to d?.director,
                             "Cast" to (d?.cast ?: d?.people?.take(4)?.joinToString(", ") { it.name }?.ifEmpty { null }),
                         )
@@ -407,7 +422,7 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
             item { CastRow(d?.people.orEmpty()) }
             item {
                 RowSection("More like this", similar) { m ->
-                    PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
+                    PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)), tv = false)
                 }
             }
         }
@@ -497,7 +512,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
                         TitleBlock(d?.logo, series.name)
                         Spacer(Modifier.height(14.dp))
                         MetaRow(
-                            rating = d?.rating ?: series.rating,
+                            rating = imdbRating(series.name, series.year, tv = true),
                             date = prettyDate(d?.released) ?: d?.year ?: series.year,
                             genre = d?.genre ?: series.genre,
                             extra = if (seasonNumbers.isNotEmpty()) "${seasonNumbers.size} season${if (seasonNumbers.size == 1) "" else "s"}" else null,
@@ -546,7 +561,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
                             "Seasons" to seasonNumbers.size.takeIf { it > 0 }?.let { "$it  ·  $episodeCount episodes" },
                             "Runtime" to d?.runtime,
                             "Genres" to (d?.genre ?: series.genre),
-                            "Rating" to (d?.rating ?: series.rating)?.let { "$it / 10" },
+                            "IMDb" to imdbRating(series.name, series.year, tv = true)?.let { "$it / 10" },
                             "Cast" to (d?.cast ?: d?.people?.take(4)?.joinToString(", ") { it.name }?.ifEmpty { null }),
                         )
                     )
@@ -582,7 +597,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
             item { CastRow(d?.people.orEmpty()) }
             item {
                 RowSection("More like this", similar) { s ->
-                    PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
+                    PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
                 }
             }
         }

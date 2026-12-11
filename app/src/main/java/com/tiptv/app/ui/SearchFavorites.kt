@@ -121,12 +121,12 @@ fun SearchScreen(nav: Nav) {
         }
         item {
             RowSection("Movies", results.movies) { m ->
-                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
+                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)), tv = false)
             }
         }
         item {
             RowSection("Series", results.series) { s ->
-                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
+                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
     }
@@ -161,12 +161,12 @@ fun FavoritesScreen(nav: Nav) {
         }
         item {
             RowSection("Movies", movies) { m ->
-                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
+                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)), tv = false)
             }
         }
         item {
             RowSection("Series", series) { s ->
-                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
+                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
     }

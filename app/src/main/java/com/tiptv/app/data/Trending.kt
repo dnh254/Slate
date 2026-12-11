@@ -1,11 +1,17 @@
 package com.tiptv.app.data
 
 /**
- * "Trending" for Home: this week's TMDB trending titles that exist in the current library,
- * in TMDB's order. Without the TMDB add-on, falls back to the library's highest-rated titles.
+ * Home rows from TMDB lists, limited to titles that exist in the current library and kept in
+ * TMDB's order: this week's trending movies / shows, and the all-time top rated ones.
+ * Needs the TMDB add-on; without it every list is empty and Home skips these rows.
  */
 object Trending {
-    data class Result(val movies: List<Movie>, val series: List<Series>, val fromTmdb: Boolean)
+    data class Result(
+        val movies: List<Movie>,
+        val series: List<Series>,
+        val topMovies: List<Movie>,
+        val topSeries: List<Series>,
+    )
 
     private var cachedFor: Library? = null
     private var cached: Result? = null
@@ -15,8 +21,7 @@ object Trending {
 
     suspend fun load(lib: Library): Result {
         if (cachedFor === lib) cached?.let { return it }
-        val result = if (Tmdb.enabled) fromTmdb(lib) else null
-        val out = result?.takeIf { it.movies.isNotEmpty() || it.series.isNotEmpty() } ?: fallback(lib)
+        val out = if (Tmdb.enabled) fromTmdb(lib) else Result(emptyList(), emptyList(), emptyList(), emptyList())
         cachedFor = lib
         cached = out
         return out
@@ -28,21 +33,16 @@ object Trending {
         fun <T> pick(candidates: List<T>?, year: String?, yearOf: (T) -> String?): T? =
             candidates?.firstOrNull { year != null && yearOf(it)?.take(4) == year } ?: candidates?.firstOrNull()
 
-        val movies = Tmdb.trending(tv = false).mapNotNull { t ->
-            pick(movieIndex[norm(t.title)], t.year) { it.year }
-        }.distinctBy { it.id }.take(30)
-        val series = Tmdb.trending(tv = true).mapNotNull { t ->
-            pick(seriesIndex[norm(t.title)], t.year) { it.year }
-        }.distinctBy { it.id }.take(30)
-        return Result(movies, series, fromTmdb = true)
-    }
+        fun matchMovies(list: List<TmdbInfo>) =
+            list.mapNotNull { t -> pick(movieIndex[norm(t.title)], t.year) { it.year } }.distinctBy { it.id }.take(30)
+        fun matchSeries(list: List<TmdbInfo>) =
+            list.mapNotNull { t -> pick(seriesIndex[norm(t.title)], t.year) { it.year } }.distinctBy { it.id }.take(30)
 
-    private fun fallback(lib: Library): Result {
-        fun score(r: String?) = r?.toDoubleOrNull() ?: 0.0
         return Result(
-            movies = lib.movies.filter { score(it.rating) > 0 }.sortedByDescending { score(it.rating) }.take(30),
-            series = lib.series.filter { score(it.rating) > 0 }.sortedByDescending { score(it.rating) }.take(30),
-            fromTmdb = false,
+            movies = matchMovies(Tmdb.trending(tv = false)),
+            series = matchSeries(Tmdb.trending(tv = true)),
+            topMovies = matchMovies(Tmdb.topRated(tv = false)),
+            topSeries = matchSeries(Tmdb.topRated(tv = true)),
         )
     }
 }

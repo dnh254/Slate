@@ -106,16 +106,25 @@ fun HomeScreen(nav: Nav) {
                 )
             }
         }
+        // Order: Continue watching → Trending → Top rated → channels → categories.
         item {
-            val t = trending
-            RowSection(if (t?.fromTmdb == false) "Top rated movies" else "Trending movies", t?.movies.orEmpty()) { m ->
-                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
+            RowSection("Trending movies", trending?.movies.orEmpty()) { m ->
+                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)), tv = false)
             }
         }
         item {
-            val t = trending
-            RowSection(if (t?.fromTmdb == false) "Top rated series" else "Trending series", t?.series.orEmpty()) { s ->
-                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
+            RowSection("Trending series", trending?.series.orEmpty()) { s ->
+                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
+            }
+        }
+        item {
+            RowSection("Top rated movies", trending?.topMovies.orEmpty()) { m ->
+                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)), tv = false)
+            }
+        }
+        item {
+            RowSection("Top rated series", trending?.topSeries.orEmpty()) { s ->
+                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
         item {
@@ -130,12 +139,12 @@ fun HomeScreen(nav: Nav) {
         }
         items(topMovieCats) { cat ->
             RowSection(cat.name, lib.moviesByCategory[cat.id].orEmpty().take(30)) { m ->
-                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
+                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)), tv = false)
             }
         }
         items(topSeriesCats) { cat ->
             RowSection(cat.name, lib.seriesByCategory[cat.id].orEmpty().take(30)) { s ->
-                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
+                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
     }
@@ -227,7 +236,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
             Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 36.dp).width(500.dp)
         ) {
             // Text fades between spotlight titles; fixed heights stop the buttons from jumping.
-            val info = HeroInfo(m.id, m.name, logo, rating, m.year, genre, plot)
+            val info = HeroInfo(m.id, m.name, logo, imdbRating(m.name, m.year, tv = false), m.year, genre, plot)
             Crossfade(
                 targetState = info,
                 animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),

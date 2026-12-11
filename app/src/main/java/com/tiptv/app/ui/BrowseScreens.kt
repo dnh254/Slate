@@ -76,7 +76,7 @@ fun MoviesScreen(nav: Nav) {
             },
             modifier = mod,
             width = null,
-            subtitle = listOfNotNull(m.year, m.rating?.let { "★ $it" }).joinToString("  ·  "),
+            subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)).orEmpty(),
             onFocused = { st.focusIndex = i },
             tv = false,
         )
@@ -116,7 +116,7 @@ fun SeriesScreen(nav: Nav) {
             },
             modifier = mod,
             width = null,
-            subtitle = listOfNotNull(s.year, s.rating?.let { "★ $it" }).joinToString("  ·  "),
+            subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)).orEmpty(),
             onFocused = { st.focusIndex = i },
             tv = true,
         )
