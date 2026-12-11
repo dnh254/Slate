@@ -132,6 +132,9 @@ class PlayerActivity : ComponentActivity() {
     /** The past show being played from catch-up, or null for the live stream. */
     private var catchupProgram: Program? = null
     private var itemJob: Job? = null
+    private var urlJob: Job? = null
+    /** Stream link of the current movie / episode, as looked up when it started. */
+    private var currentUrl = ""
     private var startReported = false
     private var autoSubTried = false
     private var finished = false
@@ -1376,9 +1379,22 @@ class PlayerActivity : ComponentActivity() {
 
         player.stop()
         status(LOADING)
-        player.setMediaItem(mediaItem(item.url, item.title, item.image), start)
-        player.prepare()
-        player.play()
+        currentUrl = ""
+        // The stream link is looked up from the source now (it can contain tokens or passwords
+        // that change, so it isn't taken from saved progress).
+        urlJob?.cancel()
+        urlJob = scope.launch {
+            val url = Repo.streamUrl(item)
+            if (current !== item) return@launch
+            if (url.isBlank()) {
+                status("Can't find this title in your source any more", 6000)
+                return@launch
+            }
+            currentUrl = url
+            player.setMediaItem(mediaItem(url, item.title, item.image), start)
+            player.prepare()
+            player.play()
+        }
 
         // Title logo for the controls (same show → keep the one we have).
         if (Playback.queue.getOrNull(index - 1)?.title != item.title || index == 0) itemLogo = null
@@ -1405,7 +1421,7 @@ class PlayerActivity : ComponentActivity() {
             if (fallback.isNotEmpty()) {
                 // Formats we can't draw ourselves go to the player (no timing controls for those).
                 val pos = player.currentPosition
-                player.setMediaItem(mediaItem(item.url, item.title, item.image, fallback), pos)
+                player.setMediaItem(mediaItem(currentUrl.ifBlank { item.url }, item.title, item.image, fallback), pos)
                 player.prepare()
                 player.play()
             }

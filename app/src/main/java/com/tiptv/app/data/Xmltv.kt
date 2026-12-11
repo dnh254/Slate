@@ -4,24 +4,37 @@ import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.text.SimpleDateFormat
+import java.util.TimeZone
 import java.util.Locale
 
 /** Streaming XMLTV parser that keeps only the channels and time window we need. */
 object Xmltv {
-    private val withZone = ThreadLocal.withInitial { SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US) }
     private val noZone = ThreadLocal.withInitial { SimpleDateFormat("yyyyMMddHHmmss", Locale.US) }
 
+    private val numericZone = Regex("""[+-]\d{4}""")
+    private val colonZone = Regex("""[+-]\d{2}:\d{2}""")
+
+    /**
+     * XMLTV times: "20261211080000 +0300", also without the space ("20261211080000+0300"), with
+     * "+03:00", "Z" or a named zone ("EAT", "Africa/Nairobi"). No zone means the device's local time.
+     */
     fun parseTime(value: String?): Long? {
         val t = value?.trim() ?: return null
-        if (t.length < 14) return null
+        if (t.length < 14 || !t.take(14).all(Char::isDigit)) return null
+        val zone = t.substring(14).trim()
+        val tz: TimeZone? = when {
+            zone.isEmpty() -> TimeZone.getDefault()
+            zone == "Z" -> TimeZone.getTimeZone("UTC")
+            numericZone.matches(zone) -> TimeZone.getTimeZone("GMT" + zone.substring(0, 3) + ":" + zone.substring(3))
+            colonZone.matches(zone) -> TimeZone.getTimeZone("GMT$zone")
+            else -> TimeZone.getTimeZone(zone).takeIf { it.id != "GMT" || zone.equals("GMT", true) || zone.equals("UTC", true) }
+        }
         return try {
-            if (t.length > 14) withZone.get()!!.parse(t)?.time else noZone.get()!!.parse(t)?.time
+            val fmt = noZone.get()!!
+            fmt.timeZone = tz ?: TimeZone.getDefault()
+            fmt.parse(t.substring(0, 14))?.time
         } catch (e: Exception) {
-            try {
-                noZone.get()!!.parse(t.substring(0, 14))?.time
-            } catch (e2: Exception) {
-                null
-            }
+            null
         }
     }
 

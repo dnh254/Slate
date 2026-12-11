@@ -57,54 +57,62 @@ import com.tiptv.app.data.Store
  * is ever open — many IPTV providers allow just one connection.
  */
 @OptIn(UnstableApi::class)
-class LivePreview(context: Context) {
-    val player: ExoPlayer = run {
-        val http = OkHttpDataSource.Factory(Http.client).setUserAgent(Store.userAgent)
-        val extractors = DefaultExtractorsFactory()
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http), extractors))
-            .build()
-    }
+class LivePreview(private val context: Context) {
+    /** Created on first use and fully released when stopped, so the stream connection is closed. */
+    var player by mutableStateOf<ExoPlayer?>(null); private set
 
     var channel by mutableStateOf<Channel?>(null); private set
     var ready by mutableStateOf(false); private set
     var failed by mutableStateOf(false); private set
     private var paused: Channel? = null
 
-    init {
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            .setMaxVideoSize(1280, 720) // a small window doesn't need the full-quality variant
+    private fun ensurePlayer(): ExoPlayer = player ?: run {
+        val http = OkHttpDataSource.Factory(Http.client).setUserAgent(Store.userAgent)
+        val extractors = DefaultExtractorsFactory()
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http), extractors))
             .build()
-        player.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) ready = true
-            }
+            .apply {
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .setMaxVideoSize(1280, 720) // a small window doesn't need the full-quality variant
+                    .build()
+                addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (state == Player.STATE_READY) ready = true
+                    }
 
-            override fun onPlayerError(error: PlaybackException) {
-                failed = true
-                ready = false
+                    override fun onPlayerError(error: PlaybackException) {
+                        failed = true
+                        ready = false
+                    }
+                })
             }
-        })
+            .also { player = it }
     }
 
     fun play(ch: Channel) {
-        if (channel?.id == ch.id && player.playbackState != Player.STATE_IDLE) return
+        val p = ensurePlayer()
+        if (channel?.id == ch.id && p.playbackState != Player.STATE_IDLE) return
         channel = ch
         ready = false
         failed = false
         val b = MediaItem.Builder().setUri(ch.url)
         if (ch.url.contains("m3u8", ignoreCase = true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-        player.setMediaItem(b.build())
-        player.prepare()
-        player.play()
+        p.setMediaItem(b.build())
+        p.prepare()
+        p.play()
     }
 
-    /** Stops and closes the stream (before opening the full player). */
+    /**
+     * Releases the player before the full player opens. release() waits for the playback thread
+     * to shut down, which closes the stream connection — so a one-connection IPTV account is free
+     * again by the time the full player asks for the same channel.
+     */
     fun stop() {
-        player.stop()
-        player.clearMediaItems()
+        player?.release()
+        player = null
         channel = null
         ready = false
     }
@@ -120,7 +128,7 @@ class LivePreview(context: Context) {
     }
 
     fun release() {
-        player.release()
+        stop()
     }
 }
 
@@ -164,6 +172,8 @@ fun LivePreviewWindow(preview: LivePreview, ch: Channel?, modifier: Modifier = M
                     player = preview.player
                 }
             },
+            // The player is recreated after each stop, so keep the view pointed at the current one.
+            update = { view -> if (view.player !== preview.player) view.player = preview.player },
             modifier = Modifier.fillMaxSize(),
         )
         if (!preview.ready) {

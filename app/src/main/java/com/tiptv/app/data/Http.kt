@@ -42,7 +42,7 @@ object Http {
         http: OkHttpClient = client,
     ): String = withContext(Dispatchers.IO) {
         http.newCall(request(url, headers).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException(httpError(r.code))
+            if (!r.isSuccessful) throw HttpException(r.code, httpError(r.code))
             r.body?.string().orEmpty()
         }
     }
@@ -51,7 +51,7 @@ object Http {
         withContext(Dispatchers.IO) {
             val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
             client.newCall(request(url, headers).post(body).build()).execute().use { r ->
-                if (!r.isSuccessful) throw IOException(httpError(r.code))
+                if (!r.isSuccessful) throw HttpException(r.code, httpError(r.code))
                 r.body?.string().orEmpty()
             }
         }
@@ -59,7 +59,7 @@ object Http {
     suspend fun delete(url: String, headers: Map<String, String> = emptyMap()): String =
         withContext(Dispatchers.IO) {
             client.newCall(request(url, headers).delete().build()).execute().use { r ->
-                if (!r.isSuccessful) throw IOException(httpError(r.code))
+                if (!r.isSuccessful) throw HttpException(r.code, httpError(r.code))
                 r.body?.string().orEmpty()
             }
         }
@@ -67,7 +67,7 @@ object Http {
     /** Opens a (possibly gzipped) stream and hands it to [block] on the IO dispatcher. */
     suspend fun <T> withStream(url: String, block: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         client.newCall(request(url, emptyMap()).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException(httpError(r.code))
+            if (!r.isSuccessful) throw HttpException(r.code, httpError(r.code))
             val body = r.body ?: throw IOException("Empty response")
             val raw = BufferedInputStream(body.byteStream(), 64 * 1024)
             raw.mark(4)
@@ -85,3 +85,6 @@ object Http {
         else -> "Server returned HTTP $code"
     }
 }
+
+/** An HTTP error response, with its status [code] (so callers can tell "gone" from "try again"). */
+class HttpException(val code: Int, message: String) : IOException(message)

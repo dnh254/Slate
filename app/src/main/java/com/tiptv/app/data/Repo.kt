@@ -233,6 +233,27 @@ object Repo {
         return d
     }
 
+    /**
+     * Stream link for [item], looked up in the current source when playback starts. Saved
+     * progress doesn't keep links (they can hold tokens / passwords), so this is the source of truth;
+     * [VodItem.url] is only a fallback.
+     */
+    suspend fun streamUrl(item: VodItem): String {
+        val lib = library ?: return item.url
+        val pid = Store.active?.id ?: return item.url
+        if (!item.key.startsWith("$pid|")) return item.url
+        val id = Store.idOf(item.key)
+        return when (item.kind) {
+            MediaKind.MOVIE -> lib.movieMap[id]?.url ?: item.url
+            MediaKind.EPISODE -> {
+                val s = item.parentId?.let { lib.seriesMap[it] } ?: return item.url
+                runCatching { seriesDetail(s) }.getOrNull()
+                    ?.seasons?.values?.flatten()?.firstOrNull { it.id == id }?.url ?: item.url
+            }
+            else -> item.url
+        }
+    }
+
     /** Forget cached details, e.g. after the TMDB add-on is switched on or off. */
     fun clearDetailCache() {
         movieDetails.clear()

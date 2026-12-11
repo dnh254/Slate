@@ -72,6 +72,11 @@ object Store {
         activeId = prefs.getString("active", null)
         favorites = prefs.getStringSet("favorites", null)?.toSet() ?: emptySet()
         watch = readArray("watch").mapNotNull { runCatching { watchFrom(it) }.getOrNull() }.associateBy { it.key }
+        // Older versions saved full links (with logins) in progress: clear them out once.
+        if (watch.values.any { it.url.isNotEmpty() && withoutSecrets(it).url.isEmpty() }) {
+            watch = watch.mapValues { withoutSecrets(it.value) }
+            persistWatch()
+        }
         recent = (prefs.getString("recent", "") ?: "").split('\n').filter { it.isNotBlank() }
         liveFormat = prefs.getString("liveFormat", "ts") ?: "ts"
         userAgent = prefs.getString("userAgent", DEFAULT_UA) ?: DEFAULT_UA
@@ -148,9 +153,18 @@ object Store {
 
     fun watchEntry(key: String): WatchEntry? = watch[key]
 
+    /**
+     * Links from Xtream, Plex and Jellyfin contain the login (password / token), so they aren't kept
+     * in saved (and cloud-synced) progress; the player looks the link up again when it starts.
+     */
+    private fun withoutSecrets(e: WatchEntry): WatchEntry = when (active?.type) {
+        PlaylistType.XTREAM, PlaylistType.PLEX, PlaylistType.JELLYFIN -> if (e.url.isEmpty()) e else e.copy(url = "")
+        else -> e
+    }
+
     fun saveWatch(e: WatchEntry) {
         val m = LinkedHashMap(watch)
-        m[e.key] = e
+        m[e.key] = withoutSecrets(e)
         watch = if (m.size > MAX_WATCH) {
             m.values.sortedByDescending { it.updated }.take(MAX_WATCH).associateBy { it.key }
         } else m
@@ -206,7 +220,7 @@ object Store {
         for (e in entries) {
             val local = m[e.key]
             if (local == null || e.updated > local.updated + 5_000) {
-                m[e.key] = if (local != null && e.image == null) e.copy(image = local.image) else e
+                m[e.key] = withoutSecrets(if (local != null && e.image == null) e.copy(image = local.image) else e)
                 changed = true
             }
         }

@@ -93,6 +93,10 @@ object LocalFiles {
                     val added = if (iAdded >= 0) c.getLong(iAdded) * 1000 else 0L
                     val durSec = if (iDur >= 0) (c.getLong(iDur) / 1000).toInt() else 0
                     val stem = file.substringBeforeLast('.')
+                    // Id from the path inside the drive (not Android's index number, which changes when the
+                    // drive is re-indexed), so progress and favorites stick, also across devices.
+                    val rel = path.removePrefix("/storage/").substringAfter('/').ifBlank { file }
+                    val fileId = "local:" + stableId(rel)
                     val parent = File(path).parentFile
                     val folder = parent?.name.orEmpty()
 
@@ -115,7 +119,7 @@ object LocalFiles {
                         if (added > s.added) seriesByKey[key] = s.copy(added = added)
                         val after = tidy(stem.substring(ep.range.last + 1)).let { Tmdb.cleanTitle(it).name }
                         episodes.getOrPut(key) { ArrayList() } += Episode(
-                            id = "local:$id",
+                            id = fileId,
                             title = after.takeIf { it.isNotBlank() && it != stem } ?: "Episode $number",
                             season = season,
                             episode = number,
@@ -129,7 +133,7 @@ object LocalFiles {
                         val catId = "local-c:" + (parent?.absolutePath ?: "")
                         movieCats.getOrPut(catId) { Category(catId, folder.ifBlank { "Videos" }) }
                         movies += Movie(
-                            id = "local:$id",
+                            id = fileId,
                             name = clean.name,
                             poster = null,
                             url = url,

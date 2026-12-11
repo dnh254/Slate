@@ -80,13 +80,17 @@ object Catchup {
     private val dollarToken = Regex("""\$\{(start|end|timestamp|duration|offset)}""")
 
     /** Fills a catch-up template: {utc}, {start}, {end}, {lutc}, {duration}, {offset}, {Y}{m}{d}{H}{M}{S}, ${start}… */
+    /** Catch-up URLs use the provider's local time (Xtream reports its zone); otherwise this device's. */
+    private fun serverZone(): TimeZone =
+        Repo.library?.serverTimeZone?.takeIf { it.isNotBlank() }?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault()
+
     fun expand(template: String, p: Program, now: Long): String {
         val startS = p.start / 1000
         val endS = p.end / 1000
         val nowS = now / 1000
         val durS = endS - startS
         val offS = nowS - startS
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = p.start }
+        val cal = java.util.Calendar.getInstance(serverZone()).apply { timeInMillis = p.start }
         fun two(v: Int) = v.toString().padStart(2, '0')
 
         var s = dollarToken.replace(template) { m ->
@@ -111,7 +115,10 @@ object Catchup {
             when {
                 arg.isEmpty() -> seconds.toString()
                 name == "duration" || name == "offset" -> (seconds / (arg.toLongOrNull()?.takeIf { it > 0 } ?: 1)).toString()
-                else -> formatDate(seconds * 1000, arg)
+                else -> formatDate(
+                    seconds * 1000, arg,
+                    if (name.startsWith("utc") || name == "lutc") TimeZone.getTimeZone("UTC") else serverZone(),
+                )
             }
         }
         return s
@@ -124,8 +131,8 @@ object Catchup {
     }
 
     /** {utc:Y-m-d H:M:S}-style formats: letters Y m d H M S are replaced, anything else is kept. */
-    private fun formatDate(ms: Long, pattern: String): String {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+    private fun formatDate(ms: Long, pattern: String, zone: TimeZone): String {
+        val cal = java.util.Calendar.getInstance(zone).apply { timeInMillis = ms }
         val sb = StringBuilder()
         for (c in pattern) {
             sb.append(

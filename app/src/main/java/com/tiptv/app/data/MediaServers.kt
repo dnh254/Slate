@@ -1,5 +1,6 @@
 package com.tiptv.app.data
 
+import kotlinx.coroutines.async
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -61,6 +62,18 @@ class JellyfinApi(private val p: Playlist) : MediaServerApi {
     private val base = normalizeServer(p.url)
     private var token: String? = null
     private var userId: String? = null
+    private val authLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Signs in once even when several requests start at the same time. */
+    private suspend fun ensureAuth() {
+        if (token != null) return
+        authLock.lock()
+        try {
+            if (token == null) authenticate()
+        } finally {
+            authLock.unlock()
+        }
+    }
 
     private fun headers(): Map<String, String> {
         val tokenPart = token?.let { ", Token=\"$it\"" } ?: ""
@@ -132,7 +145,7 @@ class JellyfinApi(private val p: Playlist) : MediaServerApi {
     }
 
     override suspend fun resumeItems(): List<WatchEntry> {
-        if (token == null) authenticate()
+        ensureAuth()
         val items = get(
             "/Users/$userId/Items/Resume?Limit=40&MediaTypes=Video&EnableUserData=true" +
                 "&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1"
@@ -161,7 +174,7 @@ class JellyfinApi(private val p: Playlist) : MediaServerApi {
     }
 
     override suspend fun report(itemId: String, positionMs: Long, durationMs: Long, state: PlayState) {
-        if (token == null) authenticate()
+        ensureAuth()
         val body = JSONObject()
             .put("ItemId", itemId)
             .put("PositionTicks", positionMs * 10_000L)
@@ -181,12 +194,12 @@ class JellyfinApi(private val p: Playlist) : MediaServerApi {
     }
 
     override suspend fun unwatch(itemId: String) {
-        if (token == null) authenticate()
+        ensureAuth()
         Http.delete("$base/Users/$userId/PlayedItems/$itemId", headers())
     }
 
     override suspend fun subtitles(itemId: String): List<ExternalSubtitle> {
-        if (token == null) authenticate()
+        ensureAuth()
         val item = get("/Users/$userId/Items/$itemId?Fields=MediaSources,MediaStreams")
         val source = item.optJSONArray("MediaSources")?.optJSONObject(0) ?: return emptyList()
         val sourceId = source.str("Id") ?: itemId
@@ -278,7 +291,7 @@ class JellyfinApi(private val p: Playlist) : MediaServerApi {
     }
 
     override suspend fun seriesDetail(s: Series): SeriesDetail {
-        if (token == null) authenticate()
+        ensureAuth()
         val items = get(
             "/Shows/${s.id}/Episodes?UserId=$userId&Fields=Overview&EnableUserData=true&EnableImageTypes=Primary&ImageTypeLimit=1"
         ).arr("Items")
@@ -562,16 +575,16 @@ class PlexApi(private val p: Playlist) : MediaServerApi {
         }
 
         /** First connection address of [server] that answers. */
-        suspend fun reachableUri(server: PlexServer): String? {
-            for (uri in server.uris) {
-                try {
-                    Http.getString("$uri/identity", headers(server.token), Http.probeClient)
-                    return uri
-                } catch (e: Exception) {
-                    // try the next address
+        /** Tries all of the server's addresses at once; returns the first in preference order that answers. */
+        suspend fun reachableUri(server: PlexServer): String? = kotlinx.coroutines.coroutineScope {
+            val probes = server.uris.map { uri ->
+                async {
+                    runCatching { Http.getString("$uri/identity", headers(server.token), Http.probeClient) }.isSuccess
                 }
             }
-            return null
+            val winner = server.uris.zip(probes).firstOrNull { it.second.await() }?.first
+            probes.forEach { it.cancel() }
+            winner
         }
     }
 }

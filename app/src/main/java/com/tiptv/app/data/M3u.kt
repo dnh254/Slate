@@ -62,7 +62,7 @@ object M3u {
         return ""
     }
 
-    private fun idOf(url: String): String = Integer.toHexString(url.hashCode()) + url.length.toString(36)
+    private fun idOf(url: String): String = stableId(url)
 
     fun toLibrary(entries: List<Entry>, epgUrl: String?): Library {
         val liveCats = LinkedHashMap<String, Category>()

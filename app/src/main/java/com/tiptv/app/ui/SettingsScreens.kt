@@ -545,7 +545,21 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
                 val deadline = System.currentTimeMillis() + 10 * 60_000L
                 while (token == null && System.currentTimeMillis() < deadline) {
                     delay(2500)
-                    token = runCatching { PlexApi.checkPin(pinId) }.getOrNull()
+                    token = try {
+                        PlexApi.checkPin(pinId)
+                    } catch (e: com.tiptv.app.data.HttpException) {
+                        // 4xx (other than "slow down") means the PIN is gone or rejected: stop polling.
+                        if (e.code in 400..499 && e.code != 429) {
+                            plexStatus = "Plex rejected the link code (HTTP ${e.code}). Try again."
+                            plexCode = null
+                            return@launch
+                        }
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null // network hiccup: keep waiting
+                    }
                 }
                 if (token == null) {
                     plexStatus = "The code expired. Try again."
