@@ -1,8 +1,12 @@
 package com.tiptv.app.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -98,21 +102,22 @@ fun Backdrop(url: String?) {
             AsyncImage(
                 model = url,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().alpha(0.7f),
+                modifier = Modifier.fillMaxSize().alpha(0.95f),
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
             )
         }
         Box(
             Modifier.fillMaxSize().background(
+                // Lighter shading than before so more of the artwork shows; dark only where the text sits.
                 Brush.horizontalGradient(
-                    0f to Palette.Bg,
-                    0.4f to Palette.Bg.copy(alpha = 0.8f),
-                    1f to Palette.Bg.copy(alpha = 0.15f),
+                    0f to Palette.Bg.copy(alpha = 0.85f),
+                    0.45f to Palette.Bg.copy(alpha = 0.35f),
+                    0.75f to Color.Transparent,
                 )
             )
         )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.85f to Palette.Bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
     }
 }
 
@@ -325,9 +330,21 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(d?.backdrop ?: movie.backdrop ?: d?.poster ?: movie.poster)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        val list = rememberLazyListState()
+        val scrolled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120
+        val dim by animateFloatAsState(if (scrolled) 0.85f else 0f, tween(300), label = "dim")
+        Box(Modifier.fillMaxSize().background(Palette.Bg.copy(alpha = dim)))
+        // The first screenful is just the artwork with the info at the bottom; cast and
+        // "More like this" sit below it and are reached by scrolling down.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val heroHeight = maxHeight - 0.dp
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 44.dp)) {
+                Box(Modifier.fillMaxWidth().height(heroHeight), contentAlignment = Alignment.BottomStart) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, bottom = 30.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
                     Column(Modifier.weight(1f)) {
                         TitleBlock(d?.logo, movie.name)
                         Spacer(Modifier.height(14.dp))
@@ -383,6 +400,7 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
                         )
                     )
                 }
+                }
             }
             item { Spacer(Modifier.height(16.dp)) }
             item { CastRow(d?.people.orEmpty()) }
@@ -391,6 +409,7 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
                     PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
                 }
             }
+        }
         }
     }
 }
@@ -458,9 +477,21 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(d?.backdrop ?: series.backdrop ?: d?.poster ?: series.cover)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        val list = rememberLazyListState()
+        val scrolled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120
+        val dim by animateFloatAsState(if (scrolled) 0.85f else 0f, tween(300), label = "dim")
+        Box(Modifier.fillMaxSize().background(Palette.Bg.copy(alpha = dim)))
+        // The first screenful is just the artwork with the info at the bottom; cast and
+        // "More like this" sit below it and are reached by scrolling down.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val heroHeight = maxHeight - 52.dp
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 44.dp)) {
+                Box(Modifier.fillMaxWidth().height(heroHeight), contentAlignment = Alignment.BottomStart) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, bottom = 30.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
                     Column(Modifier.weight(1f)) {
                         TitleBlock(d?.logo, series.name)
                         Spacer(Modifier.height(14.dp))
@@ -519,6 +550,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
                         )
                     )
                 }
+                }
             }
             if (seasonNumbers.size > 1) {
                 item {
@@ -552,6 +584,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
                     PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
                 }
             }
+        }
         }
     }
 }

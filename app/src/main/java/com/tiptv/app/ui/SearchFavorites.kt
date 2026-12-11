@@ -92,16 +92,15 @@ fun SearchScreen(nav: Nav) {
             Column(Modifier.padding(start = 40.dp, end = 40.dp, top = 36.dp, bottom = 8.dp)) {
                 Text("Search", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
+                TvTextField(
                     value = st.query,
                     onValueChange = { st.query = it },
-                    placeholder = { Text("Channels, movies or series…") },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.moveFocus(FocusDirection.Down) }),
-                    colors = fieldColors(),
-                    modifier = Modifier.fillMaxWidth(0.75f).focusRequester(field),
+                    placeholder = "Channels, movies or series…",
+                    leadingIcon = Icons.Rounded.Search,
+                    imeAction = ImeAction.Search,
+                    onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
+                    modifier = Modifier.fillMaxWidth(0.75f),
+                    focusRequester = field,
                 )
             }
         }

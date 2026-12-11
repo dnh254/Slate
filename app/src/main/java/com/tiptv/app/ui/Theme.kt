@@ -5,8 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -88,13 +87,13 @@ fun TvCanvas(content: @Composable () -> Unit) {
 }
 
 /**
- * How lists scroll to keep the highlighted item in view. Only scrolls when the item gets near
- * an edge (instead of re-centring on every press), with a gentle eased glide.
+ * How lists scroll to keep the highlighted item in view: instantly (no glide that lags behind
+ * the remote), and only when the item gets near an edge instead of re-centring on every press.
  */
 @OptIn(ExperimentalFoundationApi::class)
 private object CalmScrolling : BringIntoViewSpec {
     @Suppress("OVERRIDE_DEPRECATION")
-    override val scrollAnimationSpec: AnimationSpec<Float> = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+    override val scrollAnimationSpec: AnimationSpec<Float> = snap()
 
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val margin = containerSize * 0.12f

@@ -463,20 +463,13 @@ fun Field(
     password: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    val focusManager = LocalFocusManager.current
-    OutlinedTextField(
+    TvTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (password) KeyboardType.Password else keyboardType,
-            imeAction = ImeAction.Next,
-        ),
-        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-        colors = fieldColors(),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
+        label = label,
+        password = password,
+        keyboardType = keyboardType,
     )
 }
 

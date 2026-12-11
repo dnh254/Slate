@@ -274,10 +274,10 @@ private class TabItem(val route: Route, val label: String)
 
 private val tabs = listOf(
     TabItem(Route.Home, "Home"),
-    TabItem(Route.LiveTab, "Live TV"),
-    TabItem(Route.Guide, "TV Guide"),
     TabItem(Route.MoviesTab, "Movies"),
     TabItem(Route.SeriesTab, "Series"),
+    TabItem(Route.LiveTab, "Live TV"),
+    TabItem(Route.Guide, "TV Guide"),
     TabItem(Route.Favorites, "My List"),
 )
 
