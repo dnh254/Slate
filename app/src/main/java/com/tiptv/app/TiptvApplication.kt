@@ -17,7 +17,8 @@ class TiptvApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         Store.init(this)
         com.tiptv.app.data.LocalFiles.init(this)
-        watchDrives()        Cloud.init(this)
+        watchDrives()
+        Cloud.init(this)
         CloudSync.init(this)
         // Sync while any TiPTV screen is showing, and once more when the app goes to the background.
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
