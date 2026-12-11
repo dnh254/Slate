@@ -139,10 +139,16 @@ class Nav {
 fun TiptvRoot(shell: @Composable () -> Unit = { MainShell() }) {
     var overlay by remember { mutableStateOf<Route?>(null) }
 
-    LaunchedEffect(Unit) {
+    // Keyed on the active source: signing in can bring sources from the account.
+    LaunchedEffect(Store.active?.id) {
         if (Store.active != null && Repo.state is LoadState.Idle) Repo.reload()
     }
 
+    // 1. Sign in or create an account (once; the device stays signed in). 2. Add a source.
+    if (com.tiptv.app.data.Cloud.configured && com.tiptv.app.data.CloudSync.account == null && !com.tiptv.app.data.CloudSync.accountSkipped) {
+        AccountScreen()
+        return
+    }
     if (Store.playlists.isEmpty()) {
         PlaylistEditor(existing = null, onDone = {}, onCancel = null)
         return

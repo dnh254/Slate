@@ -103,11 +103,13 @@ Keeps sources, favorites, settings, subtitle choices and watch progress the same
 
 ### Using it with an account (recommended)
 
-1. On the device that has your sources set up (for example the TV), open **Settings → Sync devices**, enter an email and a password (8+ characters) and choose **Create account**. That device's sources, settings and progress become the account's.
-2. On every other device (phone, tablet, another TV), enter the same email and password and choose **Sign in**. It gets the account's sources, favorites, settings and progress; any sources it already had are kept and shared too.
-3. **Sign out** stops syncing on that device; it keeps its data.
+When Slate opens on a new device, the first screen is **Sign in / Create account**; adding a source comes next, unless the account already has some.
 
-The account only unlocks your data: the sync key is stored encrypted with your password, so Firebase can't read it. If you reset a forgotten password (**Forgot password** sends a link), the data synced under the old password can't be unlocked any more. Sign in with the new password and choose **Start fresh** to sync that device's data to the account again.
+1. On the first device, choose **Create account** and enter an email and a password (8+ characters). Then add your sources as usual.
+2. On every other device (phone, tablet, another TV), **Sign in** with the same email and password. It goes straight to your sources, favorites, settings and progress; any sources it already had are kept and shared too.
+3. Devices stay signed in. **Settings → Sync devices** has **Sync now**, **Change password** and **Sign out** (stops syncing on that device; it keeps its data).
+
+Your data belongs to the account (the email), not the password: changing it, or resetting a forgotten one with **Forgot password**, keeps everything. The synced data is encrypted with a key that only your signed-in account can fetch (Firestore rules), so other accounts on the project can't read it. **Continue without an account** skips sign-in; you can sign in later in Settings.
 
 ### Using it with pairing codes (no account)
 

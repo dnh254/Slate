@@ -728,7 +728,6 @@ private fun CloudSyncSettings() {
     var shownCode by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var locked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var working by remember { mutableStateOf(false) }
     val now by rememberNow()
@@ -782,6 +781,18 @@ private fun CloudSyncSettings() {
                     message = null
                 })
             }
+            // Changing the password keeps everything: the data belongs to the account, not the password.
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field("New password (8+ characters)", password, { password = it }, Modifier.widthIn(max = 300.dp), password = true)
+                PillButton("Change password", {
+                    run {
+                        CloudSync.changePassword(password)
+                        password = ""
+                        "Password changed. Use the new one when signing in on other devices; nothing else changes."
+                    }
+                })
+            }
             message?.let { (text, ok) ->
                 Spacer(Modifier.height(8.dp))
                 Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
@@ -804,13 +815,7 @@ private fun CloudSyncSettings() {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton(if (working) "Working…" else "Sign in", {
                 run {
-                    locked = false
-                    try {
-                        CloudSync.signIn(email, password)
-                    } catch (e: CloudSync.LockedByOldPassword) {
-                        locked = true
-                        throw e
-                    }
+                    CloudSync.signIn(email, password)
                     password = ""
                     "Signed in. This device now has your account's sources, settings and progress."
                 }
@@ -828,16 +833,6 @@ private fun CloudSyncSettings() {
                     "Check your email for a link to choose a new password."
                 }
             })
-            if (locked) {
-                ConfirmButton("Start fresh", {
-                    run {
-                        CloudSync.startFresh(email, password)
-                        locked = false
-                        password = ""
-                        "Signed in. Your account now syncs this device's data."
-                    }
-                })
-            }
         }
         message?.let { (text, ok) ->
             Spacer(Modifier.height(8.dp))

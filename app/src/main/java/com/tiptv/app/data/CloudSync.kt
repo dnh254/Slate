@@ -77,6 +77,7 @@ object CloudSync {
         meta = app.getSharedPreferences("tiptv_sync", Context.MODE_PRIVATE)
         groupId = meta.getString("group", null)
         account = meta.getString("account", null)
+        accountSkipped = meta.getBoolean("accountSkipped", false)
         lastSync = meta.getLong("lastSync", 0L)
         store.registerOnSharedPreferenceChangeListener(listener)
     }
@@ -204,32 +205,39 @@ object CloudSync {
     // ---------------------------------------------------------------- accounts
 
     /*
-     * A Slate account (Firebase email + password) holds the sync group for its owner in
-     * users/{uid}: the group id and key, encrypted with a key derived from the password. Signing
-     * in on any device unlocks it and joins that group, so no pairing code is needed. The cloud
-     * still never sees the data or the key.
+     * A Slate account (Firebase email + password) holds its owner's sync group in users/{uid}:
+     * the group id and key. That document is tied to the account itself, not the password:
+     * Firestore rules let only that signed-in account read it, so changing or resetting the
+     * password never loses anything. The synced data itself stays encrypted with the group key.
      */
 
     /** Email of the account this device is signed in to, or null. */
     var account by mutableStateOf<String?>(null); private set
 
-    /** The account's sync data was locked with an older password (after a password reset). */
-    class LockedByOldPassword : Exception(
-        "Your password was reset, so the data synced under the old password can't be unlocked. " +
-            "Choose \"Start fresh\" to sync this device's data to the account instead."
-    )
+    /** The person chose "Continue without an account" on the welcome screen. */
+    var accountSkipped by mutableStateOf(false); private set
 
-    private suspend fun accountKey(uid: String, password: String) = Cloud.keyFromCode(password, "slate-account:$uid")
+    private fun accountDocKey(uid: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").digest("slate-account:v2:$uid".toByteArray())
 
-    private suspend fun saveGroupTo(uid: String, password: String, onlyIfNew: Boolean) {
+    /** Accounts made with 1.0.28 locked this document with the password; read those once and convert. */
+    private suspend fun legacyKey(uid: String, password: String) = Cloud.keyFromCode(password, "slate-account:$uid")
+
+    private suspend fun saveGroupTo(uid: String, onlyIfNew: Boolean) {
         if (groupId == null) createGroup()
         val payload = JSONObject().put("g", groupId).put("k", meta.getString("key", null)).toString()
-        Cloud.write("users/$uid", accountKey(uid, password), payload, System.currentTimeMillis(), ifVersion = if (onlyIfNew) "" else null)
+        Cloud.write("users/$uid", accountDocKey(uid), payload, System.currentTimeMillis(), ifVersion = if (onlyIfNew) "" else null)
     }
 
     private fun rememberAccount(email: String) {
-        meta.edit().putString("account", email).commit()
+        meta.edit().putString("account", email).putBoolean("accountSkipped", false).commit()
         account = email
+        accountSkipped = false
+    }
+
+    fun skipAccount() {
+        meta.edit().putBoolean("accountSkipped", true).commit()
+        accountSkipped = true
     }
 
     private fun checkInput(email: String, password: String) {
@@ -242,9 +250,10 @@ object CloudSync {
         val mail = email.trim()
         checkInput(mail, password)
         val uid = Cloud.signInWithEmail(mail, password, create = true)
-        saveGroupTo(uid, password, onlyIfNew = true)
+        saveGroupTo(uid, onlyIfNew = true)
+        // Sync first, so the welcome screen moves straight on to the account's sources.
+        syncNow()
         rememberAccount(mail)
-        syncNow(throwErrors = true)
     }
 
     /** Signs in and joins the account's data (sources are merged; everything else comes from the account). */
@@ -253,29 +262,37 @@ object CloudSync {
         checkInput(mail, password)
         val uid = Cloud.signInWithEmail(mail, password, create = false)
         val doc = try {
-            Cloud.read("users/$uid", accountKey(uid, password))
+            Cloud.read("users/$uid", accountDocKey(uid))
         } catch (e: javax.crypto.AEADBadTagException) {
-            throw LockedByOldPassword()
+            // Older format: unlock with the password once, then store it in the account-tied format.
+            val old = try {
+                Cloud.read("users/$uid", legacyKey(uid, password))
+            } catch (e2: javax.crypto.AEADBadTagException) {
+                null
+            }
+            if (old != null) {
+                Cloud.write("users/$uid", accountDocKey(uid), old.text, System.currentTimeMillis())
+            } else {
+                // Locked with a password that's since been reset (old format only): start the account over from this device.
+                saveGroupTo(uid, onlyIfNew = false)
+            }
+            old
         }
         if (doc == null) {
-            // Account with nothing synced yet: this device's data becomes the account's.
-            saveGroupTo(uid, password, onlyIfNew = true)
+            // Account with nothing saved yet: this device's data becomes the account's.
+            if (Cloud.read("users/$uid", accountDocKey(uid)) == null) saveGroupTo(uid, onlyIfNew = true)
         } else {
             val o = JSONObject(doc.text)
             if (o.getString("g") != groupId) adoptGroup(o.getString("g"), o.getString("k"))
         }
+        syncNow()
         rememberAccount(mail)
-        syncNow(throwErrors = true)
     }
 
-    /** After a password reset: link the account to this device's data under the new password. */
-    suspend fun startFresh(email: String, password: String) {
-        val mail = email.trim()
-        checkInput(mail, password)
-        val uid = Cloud.signInWithEmail(mail, password, create = false)
-        saveGroupTo(uid, password, onlyIfNew = false)
-        rememberAccount(mail)
-        syncNow(throwErrors = true)
+    suspend fun changePassword(newPassword: String) {
+        if (account == null) throw IllegalStateException("Not signed in")
+        if (newPassword.length < 8) throw IllegalArgumentException("Use a password of at least 8 characters.")
+        Cloud.changePassword(newPassword)
     }
 
     suspend fun resetPassword(email: String) {

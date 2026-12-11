@@ -95,6 +95,30 @@ object Cloud {
         o.getString("localId")
     }
 
+    /** Sets a new password for the signed-in account (the synced data is unaffected). */
+    suspend fun changePassword(newPassword: String) {
+        val current = token()
+        val o = try {
+            postJson(
+                "https://identitytoolkit.googleapis.com/v1/accounts:update?key=$apiKey",
+                JSONObject().put("idToken", current).put("password", newPassword).put("returnSecureToken", true),
+            )
+        } catch (e: IOException) {
+            val raw = e.message.orEmpty()
+            throw IOException(
+                if ("CREDENTIAL_TOO_OLD" in raw || "TOKEN_EXPIRED" in raw) "For security, sign out and back in, then change the password."
+                else authMessage(raw)
+            )
+        }
+        authLock.withLock {
+            o.optString("idToken").ifBlank { null }?.let {
+                idToken = it
+                idTokenExpires = System.currentTimeMillis() + (o.optString("expiresIn", "3600").toLongOrNull() ?: 3600) * 1000
+            }
+            o.optString("refreshToken").ifBlank { null }?.let { prefs.edit().putString("refreshToken", it).commit() }
+        }
+    }
+
     /** Emails a password-reset link for [email]. */
     suspend fun sendPasswordReset(email: String) {
         try {
