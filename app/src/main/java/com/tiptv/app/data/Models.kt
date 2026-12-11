@@ -5,6 +5,7 @@ enum class PlaylistType(val label: String) {
     M3U("M3U playlist"),
     JELLYFIN("Jellyfin"),
     PLEX("Plex"),
+    LOCAL("My files"),
 }
 
 /**

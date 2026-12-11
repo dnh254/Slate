@@ -33,6 +33,8 @@ object Repo {
     val shortEpg = mutableStateMapOf<String, List<Program>>()
 
     private var server: MediaServerApi? = null
+    /** The source's own library, before the plugged-in drive is added to it. */
+    private var baseLibrary: Library? = null
     private val movieDetails = HashMap<String, MovieDetail>()
     private val seriesDetails = HashMap<String, SeriesDetail>()
     private var loadJob: Job? = null
@@ -42,6 +44,7 @@ object Repo {
         loadJob?.cancel()
         epgJob?.cancel()
         library = null
+        baseLibrary = null
         server = null
         epg = emptyMap()
         epgStatus = ""
@@ -57,9 +60,11 @@ object Repo {
         state = LoadState.Loading("Connecting…")
         loadJob = scope.launch {
             try {
-                val lib = withContext(Dispatchers.IO) {
+                val base = withContext(Dispatchers.IO) {
                     fetch(p) { msg -> scope.launch { if (state is LoadState.Loading) state = LoadState.Loading(msg) } }
                 }
+                val lib = withContext(Dispatchers.IO) { withDriveFor(base, p) }
+                baseLibrary = base
                 library = lib
                 state = LoadState.Ready
                 loadEpg(p, lib)
@@ -69,6 +74,28 @@ object Repo {
             } catch (e: Throwable) {
                 state = LoadState.Failed(e.message ?: e.javaClass.simpleName)
             }
+        }
+    }
+
+    /** Adds videos from a plugged-in drive (Settings → Your drive) as a category at the top of Movies and Series. */
+    private fun withDriveFor(base: Library, p: Playlist): Library {
+        if (p.type == PlaylistType.LOCAL || !Store.driveInLibrary || !LocalFiles.hasPermission()) return base
+        val root = Store.driveRoot
+        val drive = runCatching { LocalFiles.load(root, {}, removableOnly = root.isBlank()) }.getOrNull() ?: return base
+        val drives = LocalFiles.drives()
+        val label = drives.firstOrNull { root.isNotBlank() && it.path == root }?.name
+            ?: drives.filter { it.removable }.singleOrNull()?.name
+            ?: "My drive"
+        return base.withDrive(drive, label)
+    }
+
+    /** A drive was plugged in or removed (or the drive settings changed): update Movies and Series. */
+    fun refreshDrive() {
+        val base = baseLibrary ?: return
+        val p = Store.active ?: return
+        scope.launch {
+            val lib = withContext(Dispatchers.IO) { withDriveFor(base, p) }
+            if (baseLibrary === base) library = lib
         }
     }
 
@@ -84,6 +111,7 @@ object Repo {
         }
         PlaylistType.JELLYFIN -> JellyfinApi(p).also { server = it }.load(progress)
         PlaylistType.PLEX -> PlexApi(p).also { server = it }.load(progress)
+        PlaylistType.LOCAL -> LocalFiles.load(p.url, progress)
     }
 
     private fun loadEpg(p: Playlist, lib: Library) {
@@ -178,7 +206,7 @@ object Repo {
     suspend fun movieDetail(m: Movie): MovieDetail {
         movieDetails[m.id]?.let { return it }
         val p = Store.active
-        val base = if (p != null && p.type == PlaylistType.XTREAM) {
+        val base = if (p != null && p.type == PlaylistType.XTREAM && !m.id.startsWith("local:")) {
             runCatching { XtreamApi(p).movieDetail(m) }.getOrNull()
         } else null
         val d = enrichMovie(base ?: MovieDetail(m, m.backdrop, m.plot, m.genre, null, null, null, m.year, m.rating))
@@ -190,9 +218,10 @@ object Repo {
         seriesDetails[s.id]?.let { return it }
         val p = Store.active
         val srv = server
+        val local = s.id.startsWith("local-s:")
         val base = when {
-            p != null && p.type == PlaylistType.XTREAM -> XtreamApi(p).seriesDetail(s)
-            srv != null -> srv.seriesDetail(s).also { drainProgress(srv) }
+            !local && p != null && p.type == PlaylistType.XTREAM -> XtreamApi(p).seriesDetail(s)
+            !local && srv != null -> srv.seriesDetail(s).also { drainProgress(srv) }
             else -> {
                 val eps = library?.m3uEpisodes?.get(s.id).orEmpty()
                 val seasons = eps.groupBy { it.season }.toSortedMap().mapValues { (_, l) -> l.sortedBy { it.episode } }
@@ -293,6 +322,7 @@ object Repo {
 
     fun markUnwatched(item: VodItem) {
         Store.removeWatch(item.key)
+        if (Store.idOf(item.key).startsWith("local")) return
         val srv = server ?: return
         if (!Store.syncProgress) return
         val pid = Store.active?.id ?: return
@@ -331,6 +361,7 @@ object Repo {
         val pid = Store.active?.id ?: return
         if (!item.key.startsWith("$pid|")) return
         val id = Store.idOf(item.key)
+        if (id.startsWith("local")) return // files on the drive aren't on the server
         scope.launch(Dispatchers.IO) { runCatching { srv.report(id, positionMs, durationMs, state) } }
     }
 
@@ -339,6 +370,7 @@ object Repo {
         val srv = server ?: return emptyList()
         val pid = Store.active?.id ?: return emptyList()
         if (!item.key.startsWith("$pid|")) return emptyList()
+        if (Store.idOf(item.key).startsWith("local")) return emptyList()
         return runCatching { withContext(Dispatchers.IO) { srv.subtitles(Store.idOf(item.key)) } }.getOrDefault(emptyList())
     }
 }

@@ -60,6 +60,15 @@ The same APK also runs on Android phones and tablets (Android 8 or newer). Open 
 - Tap anything to open it. In the TV Guide, swipe left or right to move through time.
 - In the player, tap the video to show the controls. Extra buttons appear with them: **Guide**, **▲ Channel**, **▼ Channel** on live TV, and **Subtitles** in movies and episodes.
 
+## Your own videos (USB SSD / flash drive)
+
+Plug a drive into the TV, then in **Settings → Your drive** choose **Allow access to videos** (once). The drive's videos then appear as their own category at the top of **Movies** and **Series**, alongside your normal source. They appear when the drive is plugged in and disappear when it's removed.
+
+- Files named like `Show Name S01E02.mkv` or `Show Name 2x05.mkv` (or inside a `Show Name/Season 1/` folder) are grouped into series and episodes. Everything else is a movie.
+- Names like `Movie Title (2019).mkv` match best. With the TMDB add-on on, posters, descriptions and logos are filled in.
+- A newly plugged-in drive can take a minute to show up while Android indexes it.
+- Prefer a library of only your own files? Add a source of type **My files** instead.
+
 ## Cloud sync (TV, phone and tablet)
 
 Keeps sources, favorites, settings, subtitle choices and watch progress the same on all your devices. Everything is encrypted on the device (AES-256) before it's uploaded, so the cloud only stores data it can't read. It uses your own free Firebase project (Spark plan).

@@ -173,6 +173,22 @@ object Tmdb {
         return result.getOrNull()
     }
 
+    private val trendingCache = ConcurrentHashMap<Boolean, List<TmdbInfo>>()
+
+    /** This week's trending movies ([tv] = false) or shows (true) on TMDB, most popular first. Never throws. */
+    suspend fun trending(tv: Boolean): List<TmdbInfo> {
+        if (!enabled) return emptyList()
+        trendingCache[tv]?.let { return it }
+        val out = ArrayList<TmdbInfo>()
+        for (page in 1..3) {
+            val o = runCatching { get("/trending/${if (tv) "tv" else "movie"}/week", "page=$page") }.getOrNull() ?: break
+            val arr = o.optJSONArray("results") ?: break
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { parseResult(it, tv) }?.let { out += it }
+        }
+        if (out.isNotEmpty()) trendingCache[tv] = out
+        return out
+    }
+
     /** Full details (genres, cast, director, runtime) for a match from [find]. Never throws. */
     suspend fun details(info: TmdbInfo): TmdbInfo {
         val key = "${info.tv}|${info.id}"

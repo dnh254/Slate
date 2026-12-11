@@ -53,6 +53,7 @@ import com.tiptv.app.Updater
 import com.tiptv.app.data.Cloud
 import com.tiptv.app.data.CloudSync
 import com.tiptv.app.data.JellyfinApi
+import com.tiptv.app.data.LocalFiles
 import com.tiptv.app.data.OpenSubtitles
 import com.tiptv.app.data.PlexApi
 import com.tiptv.app.data.PlexServer
@@ -91,6 +92,8 @@ fun SettingsScreen(nav: Nav) {
                 PillButton("Reload current", { Repo.reload() }, icon = Icons.Rounded.Refresh)
             }
         }
+
+        item { DriveSettings() }
 
         item { SettingsLabel("Playback") }
         item {
@@ -445,20 +448,21 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
     fun save(overrideUrl: String? = null, overrideToken: String? = null, overrideName: String? = null) {
         if (busy) return
         val rawUrl = (overrideUrl ?: url).trim()
-        if (rawUrl.isEmpty()) {
+        if (rawUrl.isEmpty() && type != PlaylistType.LOCAL) {
             error = if (type == PlaylistType.PLEX) "Link your Plex account or enter a server URL" else "Enter a URL"
             return
         }
         val token = (overrideToken ?: password).trim()
         val fallbackName = when (type) {
             PlaylistType.M3U -> "My playlist"
+            PlaylistType.LOCAL -> "My files"
             else -> hostOf(rawUrl)
         }
         val p = Playlist(
             id = existing?.id ?: UUID.randomUUID().toString(),
             name = (overrideName ?: name).trim().ifEmpty { fallbackName },
             type = type,
-            url = if (type == PlaylistType.M3U) rawUrl else normalizeServer(rawUrl),
+            url = if (type == PlaylistType.M3U || type == PlaylistType.LOCAL) rawUrl else normalizeServer(rawUrl),
             username = username.trim(),
             password = token,
             epgUrl = epg.trim(),
@@ -474,7 +478,11 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
                     error = "Link your Plex account or enter a Plex token"
                     return
                 }
-            PlaylistType.M3U -> Unit
+            PlaylistType.M3U, PlaylistType.LOCAL -> Unit
+        }
+        if (type == PlaylistType.LOCAL && !LocalFiles.hasPermission()) {
+            error = "Allow TiPTV to read your videos first"
+            return
         }
         if (type == PlaylistType.XTREAM && p.password.isEmpty()) {
             error = "Enter your password"
@@ -488,7 +496,7 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
                     PlaylistType.XTREAM -> XtreamApi(p).authenticate()
                     PlaylistType.JELLYFIN -> JellyfinApi(p).authenticate()
                     PlaylistType.PLEX -> PlexApi(p).authenticate()
-                    PlaylistType.M3U -> Unit
+                    PlaylistType.M3U, PlaylistType.LOCAL -> Unit
                 }
                 Store.savePlaylist(p)
                 Store.setActive(p.id)
@@ -577,6 +585,7 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
                     PlaylistType.M3U -> "Paste the M3U link from your provider. A TV guide (XMLTV) link is optional."
                     PlaylistType.JELLYFIN -> "Enter your Jellyfin server address, e.g. http://192.168.1.20:8096, and your Jellyfin login."
                     PlaylistType.PLEX -> "Choose “Link with plex.tv”, then enter the code at plex.tv/link on your phone or computer."
+                    PlaylistType.LOCAL -> "Plug your SSD or USB drive into the TV, allow access, then pick the drive. Name files like “Movie Title (2019).mkv” and “Show Name S01E02.mkv”."
                 },
                 color = Palette.Faint,
                 style = MaterialTheme.typography.bodyMedium,
@@ -635,6 +644,7 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
                         Field("Server URL  (http://192.168.x.x:32400)", url, { url = it }, keyboardType = KeyboardType.Uri)
                         Field("Plex token", password, { password = it }, password = true)
                     }
+                    PlaylistType.LOCAL -> LocalFilesBox(selected = url, onSelect = { url = it })
                 }
             }
 
@@ -830,5 +840,85 @@ private fun UpdateCheck() {
             )
         }
         (Updater.message ?: status)?.let { Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium) }
+    }
+}
+
+/** Videos on a plugged-in drive (USB SSD / flash drive), shown at the top of Movies and Series. */
+@Composable
+private fun DriveSettings() {
+    var granted by remember { mutableStateOf(LocalFiles.hasPermission()) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) {
+        granted = it
+        if (it) Repo.refreshDrive()
+    }
+    SettingBlock(
+        "Your drive",
+        "Plug an SSD or USB drive into the TV and its videos appear as their own category at the top of Movies and Series. " +
+            "Files named like \"Show Name S01E02\" go under Series; everything else under Movies.",
+    ) {
+        if (!granted) {
+            AddonStatus(false)
+            PillButton("Allow access to videos", { ask.launch(LocalFiles.permission) }, icon = Icons.Rounded.Check, primary = true)
+            return@SettingBlock
+        }
+        AddonStatus(Store.driveInLibrary)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Show in Movies & Series", color = Palette.Muted, modifier = Modifier.width(190.dp))
+            Chip("On", Store.driveInLibrary, onClick = {
+                Store.updateDrive(show = true)
+                Repo.refreshDrive()
+            })
+            Chip("Off", !Store.driveInLibrary, onClick = {
+                Store.updateDrive(show = false)
+                Repo.refreshDrive()
+            })
+        }
+        if (Store.driveInLibrary) {
+            Spacer(Modifier.height(12.dp))
+            val drives = remember { LocalFiles.drives() }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Which drive", color = Palette.Muted, modifier = Modifier.width(190.dp))
+                Chip("Any plugged-in drive", Store.driveRoot.isBlank(), onClick = {
+                    Store.updateDrive(root = "")
+                    Repo.refreshDrive()
+                })
+                drives.forEach { d ->
+                    Chip(d.name, Store.driveRoot == d.path, onClick = {
+                        Store.updateDrive(root = d.path)
+                        Repo.refreshDrive()
+                    })
+                }
+            }
+            val found = Repo.library?.movieCategories?.firstOrNull { it.id == "local-drive-movies" } != null ||
+                Repo.library?.seriesCategories?.firstOrNull { it.id == "local-drive-series" } != null
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (found) "Drive videos are in Movies and Series." else "No drive videos found yet. A newly plugged-in drive can take a minute to be indexed.",
+                color = Palette.Faint,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** "My files" source setup: permission to read videos, then which drive to use. */
+@Composable
+private fun LocalFilesBox(selected: String, onSelect: (String) -> Unit) {
+    var granted by remember { mutableStateOf(LocalFiles.hasPermission()) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted = it }
+    if (!granted) {
+        Text("TiPTV needs permission to see the videos on this TV and on plugged-in drives.", color = Palette.Muted)
+        PillButton("Allow access to videos", { ask.launch(LocalFiles.permission) }, icon = Icons.Rounded.Check, primary = true)
+        return
+    }
+    val drives = remember { LocalFiles.drives() }
+    Text("Where are your videos?", color = Palette.Muted, style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Chip("All drives", selected.isBlank(), onClick = { onSelect("") })
+        drives.forEach { d -> Chip(d.name, selected == d.path, onClick = { onSelect(d.path) }) }
     }
 }

@@ -52,6 +52,8 @@ import com.tiptv.app.data.Movie
 import com.tiptv.app.data.Repo
 import com.tiptv.app.data.Store
 import com.tiptv.app.data.Tmdb
+import com.tiptv.app.data.Trending
+import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 
 @Composable
@@ -62,8 +64,11 @@ fun HomeScreen(nav: Nav) {
     val favs = Store.favorites
     val recent = Store.recent
 
-    val featured = remember(lib) {
-        lib.latestMovies.asSequence().filter { !it.poster.isNullOrBlank() || !it.backdrop.isNullOrBlank() }.take(8).toList()
+    // Trending titles in this library (TMDB this week; highest-rated without the TMDB add-on).
+    val trending by produceState<Trending.Result?>(null, lib) { value = runCatching { Trending.load(lib) }.getOrNull() }
+    val featured = remember(lib, trending) {
+        val source = trending?.movies?.takeIf { it.isNotEmpty() } ?: lib.latestMovies
+        source.asSequence().filter { !it.poster.isNullOrBlank() || !it.backdrop.isNullOrBlank() }.take(8).toList()
     }
     val continueItems = remember(watch, lib) { Store.continueWatching().take(20) }
     val favChannels = remember(lib, favs) { lib.channels.filter { Store.isFavorite(MediaKind.LIVE, it.id) } }
@@ -102,6 +107,18 @@ fun HomeScreen(nav: Nav) {
             }
         }
         item {
+            val t = trending
+            RowSection(if (t?.fromTmdb == false) "Top rated movies" else "Trending movies", t?.movies.orEmpty()) { m ->
+                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
+            }
+        }
+        item {
+            val t = trending
+            RowSection(if (t?.fromTmdb == false) "Top rated series" else "Trending series", t?.series.orEmpty()) { s ->
+                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
+            }
+        }
+        item {
             RowSection("Favorite channels", favChannels) { ch ->
                 ChannelCard(ch, now) { Playback.playChannels(ctx, favChannels, favChannels.indexOf(ch)) }
             }
@@ -109,16 +126,6 @@ fun HomeScreen(nav: Nav) {
         item {
             RowSection("Recently watched channels", recentChannels) { ch ->
                 ChannelCard(ch, now) { Playback.playChannels(ctx, recentChannels, recentChannels.indexOf(ch)) }
-            }
-        }
-        item {
-            RowSection("Recently added movies", lib.latestMovies.take(30)) { m ->
-                PosterCard(m.name, m.poster, onClick = { nav.push(Route.MovieInfo(m)) }, subtitle = posterMeta(m.year, m.rating), tv = false)
-            }
-        }
-        item {
-            RowSection("Recently added series", lib.latestSeries.take(30)) { s ->
-                PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, s.rating), tv = true)
             }
         }
         items(topMovieCats) { cat ->

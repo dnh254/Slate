@@ -52,6 +52,10 @@ object Store {
 
     /** Line downloaded subtitles up with the dialogue automatically. */
     var autoSyncSubs by mutableStateOf(true); private set
+    /** Show videos from a plugged-in drive in Movies and Series. */
+    var driveInLibrary by mutableStateOf(true); private set
+    /** Drive / folder to read (absolute path); blank = any plugged-in drive. */
+    var driveRoot by mutableStateOf(""); private set
     /** "watch key|subtitle id" -> timing that was found or set for it. */
     private var subTimings: Map<String, SavedTiming> = emptyMap()
 
@@ -90,6 +94,8 @@ object Store {
             }.toMap()
         }.getOrDefault(emptyMap())
         autoSyncSubs = prefs.getBoolean("autoSyncSubs", true)
+        driveInLibrary = prefs.getBoolean("driveInLibrary", true)
+        driveRoot = prefs.getString("driveRoot", "") ?: ""
         subTimings = runCatching {
             val o = JSONObject(prefs.getString("subTimings", "{}") ?: "{}")
             o.keys().asSequence().mapNotNull { k ->
@@ -277,6 +283,12 @@ object Store {
     fun updateAutoSyncSubs(value: Boolean) {
         autoSyncSubs = value
         prefs.edit().putBoolean("autoSyncSubs", value).apply()
+    }
+
+    fun updateDrive(show: Boolean = driveInLibrary, root: String = driveRoot) {
+        driveInLibrary = show
+        driveRoot = root
+        prefs.edit().putBoolean("driveInLibrary", show).putString("driveRoot", root).apply()
     }
 
     fun subTiming(key: String): SavedTiming? = subTimings[key]
