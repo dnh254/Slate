@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
@@ -187,6 +191,11 @@ fun MainShell() {
     val barFocus = remember { FocusRequester() }
     val frost = remember { HazeState() }
     var lastUp by remember { mutableLongStateOf(0L) }
+    // An update takes over the whole screen until it's installed or put off with Later.
+    val update = Updater.available
+    if (update != null && !Updater.dismissed) {
+        TvUpdateScreen(update)
+    } else {
     Box(
         Modifier.fillMaxSize().background(Palette.Bg).onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionUp || e.nativeKeyEvent.repeatCount > 0) {
@@ -220,48 +229,109 @@ fun MainShell() {
         )
         CompositionLocalProvider(LocalFrostSource provides frost) {
             TopBar(selected = nav.stack.first(), focus = barFocus, onSelect = { nav.root(it) })
-            UpdatePrompt(Modifier.align(Alignment.BottomEnd).padding(28.dp))
         }
     }
+    }
     LaunchedEffect(Unit) {
-        delay(4000) // let the app settle first
+        delay(1500) // let the app settle first
         runCatching { Updater.check() }
     }
 }
 
-/** "Update available" card: downloads the new version and opens Android's installer. */
+/** Release notes for display: the build's change list without the commit trailers. */
+internal fun releaseNotes(r: Updater.Release): String =
+    r.notes.orEmpty().lines()
+        .filterNot { it.startsWith("Co-Authored-By", ignoreCase = true) }
+        .joinToString("\n").trim()
+
+/**
+ * TV: when an update is out, Slate opens on this full screen (logo, what's new, Install / Later).
+ * Later hides it until the app is next opened.
+ */
 @Composable
-internal fun UpdatePrompt(modifier: Modifier) {
-    val r = Updater.available ?: return
-    if (Updater.dismissed) return
+internal fun TvUpdateScreen(r: Updater.Release) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val first = remember { FocusRequester() }
-    // Doesn't grab focus (that would hijack the remote mid-browse); reach it with the D-pad, or use
-    // Settings → About → Check for updates.
-    Column(modifier.width(340.dp).frosted(RoundedCornerShape(16.dp)).padding(18.dp)) {
-        Text("Update available", style = MaterialTheme.typography.titleMedium)
-        Text("${r.name} is ready to install.", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
-        val p = Updater.progress
-        if (p != null) {
-            Spacer(Modifier.height(12.dp))
-            ProgressLine(p, Modifier.fillMaxWidth())
-            Text("Downloading… ${(p * 100).toInt()}%", color = Palette.Muted, style = MaterialTheme.typography.labelSmall)
-        }
-        Updater.message?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(
-                if (p != null) "Downloading…" else "Update now",
-                { scope.launch { Updater.install(ctx, r) } },
-                Modifier.focusRequester(first),
-                icon = Icons.Rounded.SystemUpdate,
-                primary = true,
+    val install = remember { FocusRequester() }
+    BackHandler { Updater.dismissed = true }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { install.requestFocus() }
+    }
+    // Frosted glass over the library's artwork: a heavily blurred backdrop (Android 12+ blurs;
+    // older versions get the same picture under a darker tint), then a glass panel on top.
+    val art = remember {
+        val lib = Repo.library
+        lib?.latestMovies?.firstOrNull { !it.backdrop.isNullOrBlank() }?.backdrop
+            ?: lib?.latestMovies?.firstOrNull { !it.poster.isNullOrBlank() }?.poster
+    }
+    Box(Modifier.fillMaxSize().background(Palette.Bg), contentAlignment = Alignment.Center) {
+        if (art != null) {
+            coil.compose.AsyncImage(
+                model = art,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().blur(60.dp),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             )
-            PillButton("Later", { Updater.dismissed = true })
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                if (android.os.Build.VERSION.SDK_INT >= 31) Color(0x8C000000) else Color(0xD9000000)
+            )
+        )
+        Column(
+            Modifier.widthIn(max = 640.dp).padding(28.dp)
+                .glass(RoundedCornerShape(28.dp), strong = true)
+                .padding(horizontal = 40.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.tiptv.app.R.mipmap.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(120.dp),
+            )
+            Wordmark(40.sp)
+            Spacer(Modifier.height(22.dp))
+            Text("A new version is ready", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${r.name}  ·  you have ${com.tiptv.app.BuildConfig.VERSION_NAME}",
+                color = Palette.Muted,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            val notes = releaseNotes(r)
+            if (notes.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 190.dp).glass(RoundedCornerShape(16.dp))
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
+                    Text("WHAT'S NEW", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
+                    Spacer(Modifier.height(8.dp))
+                    Text(notes, style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
+                }
+            }
+            val p = Updater.progress
+            if (p != null) {
+                Spacer(Modifier.height(16.dp))
+                ProgressLine(p, Modifier.fillMaxWidth())
+                Text("Downloading… ${(p * 100).toInt()}%", color = Palette.Muted, style = MaterialTheme.typography.labelSmall)
+            }
+            Updater.message?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton(
+                    if (p != null) "Downloading…" else "Install update",
+                    { scope.launch { Updater.install(ctx, r) } },
+                    Modifier.focusRequester(install),
+                    icon = Icons.Rounded.SystemUpdate,
+                    primary = true,
+                )
+                PillButton("Later", { Updater.dismissed = true })
+            }
         }
     }
 }

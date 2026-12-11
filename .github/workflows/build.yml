@@ -65,6 +65,8 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Slate 1.0.${{ github.run_number }}
+          # Shown as "What's new" on the in-app update screens.
+          body: ${{ github.event.head_commit.message }}
           files: |
             Slate.apk
             Slate-Mobile.apk

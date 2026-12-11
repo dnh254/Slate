@@ -24,6 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.rounded.SystemUpdate
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -136,7 +141,10 @@ private fun MobileShell() {
     BackHandler(enabled = nav.stack.size > 1 || current != Route.Home) { nav.back() }
     val frost = remember { HazeState() }
 
-    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+    Column(Modifier.fillMaxSize().background(Palette.Bg)) {
+    // Update banner: slides down from the top and pushes the app down; Later shrinks it to a slim bar.
+    MobileUpdateBanner()
+    Box(Modifier.fillMaxWidth().weight(1f)) {
         Crossfade(
             targetState = current,
             modifier = Modifier.fillMaxSize().haze(frost),
@@ -171,8 +179,8 @@ private fun MobileShell() {
                 )
                 MobileTabBar(selected = current, modifier = Modifier.align(Alignment.BottomCenter)) { nav.root(it) }
             }
-            UpdatePrompt(Modifier.align(Alignment.TopCenter).padding(top = MobileTopBarHeight, start = 12.dp, end = 12.dp))
         }
+    }
     }
     LaunchedEffect(Unit) {
         delay(4000) // let the app settle first
@@ -870,6 +878,94 @@ private fun MobileEpisodeRow(series: Series, ep: Episode, progress: Float?, watc
             if (!ep.plot.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Text(ep.plot, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ updates
+
+/**
+ * Frosted banner that slides down from the top when an update is out: what's new, Install and
+ * Later. Later shrinks it to a slim bar that stays at the top until the update is installed.
+ */
+@Composable
+private fun MobileUpdateBanner() {
+    val r = Updater.available
+    androidx.compose.animation.AnimatedVisibility(
+        visible = r != null,
+        enter = androidx.compose.animation.slideInVertically { -it } + androidx.compose.animation.fadeIn(),
+    ) {
+        val rel = r ?: return@AnimatedVisibility
+        val ctx = LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val p = Updater.progress
+        fun install() {
+            scope.launch { Updater.install(ctx, rel) }
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp)
+                .glass(RoundedCornerShape(18.dp), strong = true)
+                .animateContentSize(tween(250, easing = FastOutSlowInEasing))
+                .padding(horizontal = 14.dp, vertical = if (Updater.dismissed) 8.dp else 14.dp)
+        ) {
+            if (Updater.dismissed) {
+                // Slim bar after Later.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SystemUpdate, null, tint = Palette.Text, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (p != null) "Downloading ${rel.name}… ${(p * 100).toInt()}%" else "${rel.name} is ready",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "Details",
+                        color = Palette.Muted,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Updater.dismissed = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                    PillButton("Install", { install() }, primary = true)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SystemUpdate, null, tint = Palette.Text, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Update available", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${rel.name}  ·  you have ${com.tiptv.app.BuildConfig.VERSION_NAME}",
+                            color = Palette.Muted,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                val notes = releaseNotes(rel)
+                if (notes.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        notes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.Text,
+                        modifier = Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState()),
+                    )
+                }
+                if (p != null) {
+                    Spacer(Modifier.height(10.dp))
+                    ProgressLine(p, Modifier.fillMaxWidth())
+                    Text("Downloading… ${(p * 100).toInt()}%", color = Palette.Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Updater.message?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton(if (p != null) "Downloading…" else "Install", { install() }, icon = Icons.Rounded.SystemUpdate, primary = true)
+                    PillButton("Later", { Updater.dismissed = true })
+                }
             }
         }
     }
