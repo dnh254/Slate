@@ -12,7 +12,7 @@ import java.util.UUID
 
 /** Persistent settings, sources, favorites and watch progress (observable from Compose). */
 object Store {
-    const val DEFAULT_UA = "TiPTV/1.0 (Linux; Android TV)" // unchanged on purpose: providers may allow-list it
+    const val DEFAULT_UA = "Slate/1.0 (Linux; Android TV)"
     private const val MAX_WATCH = 400
     private const val MAX_RECENT = 40
 

@@ -28,7 +28,7 @@ data class SubtitleQuery(
  */
 object OpenSubtitles {
     private const val API = "https://api.opensubtitles.com/api/v1"
-    private const val UA = "TiPTV v1.0" // registered with OpenSubtitles under this name
+    private const val UA = "Slate v1.0"
 
     private var token: String? = null
     private var tokenFor: String? = null

@@ -55,7 +55,7 @@ jobs:
             mkdir -p .signing
             keytool -genkeypair -v -keystore .signing/fallback.jks -alias tiptv \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass tiptvpass -keypass tiptvpass -dname "CN=TiPTV"
+              -storepass tiptvpass -keypass tiptvpass -dname "CN=Slate"
           fi
           {
             echo "TIPTV_KEYSTORE=$PWD/.signing/fallback.jks"
@@ -73,7 +73,6 @@ jobs:
       - name: Rename APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk Slate.apk
-          cp Slate.apk TiPTV.apk  # old name, still used by the Downloader code
 
       - uses: actions/upload-artifact@v4
         with:
@@ -88,13 +87,12 @@ jobs:
           files: Slate.apk
           make_latest: true
 
-      # Fixed links: https://github.com/dnh254/Slate/releases/download/latest/Slate.apk
-      # and the old .../TiPTV.apk name that the Downloader short code 4891101 points at.
+      # Fixed link for the Downloader code: https://github.com/dnh254/Slate/releases/download/latest/Slate.apk
       - name: Update the "latest" download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --title "Slate (always the newest build)" \
-              --notes "Fixed download link for Downloader (short code 4891101). Updated by every build." --latest=false
-          gh release upload latest Slate.apk TiPTV.apk --clobber
+              --notes "Fixed download link for Downloader. Updated by every build." --latest=false
+          gh release upload latest Slate.apk --clobber
