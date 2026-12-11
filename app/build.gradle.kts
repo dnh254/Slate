@@ -76,6 +76,8 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Frosted-glass background blur (real blur on Android 12+, frosted tint below).
+    implementation("dev.chrisbanes.haze:haze:1.0.2")
 
     val media3 = "1.4.1"
     implementation("androidx.media3:media3-exoplayer:$media3")

@@ -174,7 +174,7 @@ private fun SettingsLabel(text: String) {
 @Composable
 private fun SettingBlock(title: String, help: String, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(18.dp)
+        Modifier.fillMaxWidth().frosted(RoundedCornerShape(14.dp)).padding(18.dp)
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(help, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
@@ -688,7 +688,7 @@ private fun PlexLinkBox(
     onPick: (PlexServer) -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(18.dp)
+        Modifier.fillMaxWidth().frosted(RoundedCornerShape(14.dp)).padding(18.dp)
     ) {
         if (code != null) {
             Text("Go to", color = Palette.Muted)

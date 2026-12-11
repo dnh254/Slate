@@ -1,5 +1,11 @@
 package com.tiptv.app.ui
 
+import dev.chrisbanes.haze.haze
+
+import dev.chrisbanes.haze.HazeState
+
+import androidx.compose.runtime.CompositionLocalProvider
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -182,6 +188,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
     var index by remember { mutableIntStateOf(0) }
     // Rotates every 10 s, but holds still while you're on its buttons.
     var heroFocused by remember { mutableStateOf(false) }
+    val heroFrost = remember { HazeState() }
     LaunchedEffect(items) {
         if (items.size > 1) {
             while (true) {
@@ -211,7 +218,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
     val fav = Store.isFavorite(MediaKind.MOVIE, m.id)
 
     Box(Modifier.fillMaxWidth().height(440.dp).onFocusChanged { heroFocused = it.hasFocus }) {
-        Crossfade(targetState = backdrop ?: m.poster, label = "hero") { url ->
+        Crossfade(targetState = backdrop ?: m.poster, modifier = Modifier.fillMaxSize().haze(heroFrost), label = "hero") { url ->
             AsyncImage(
                 model = url,
                 contentDescription = null,
@@ -235,6 +242,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
                 Brush.verticalGradient(0.5f to Color.Transparent, 0.97f to Palette.Bg)
             )
         )
+        CompositionLocalProvider(LocalFrostSource provides heroFrost) {
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 36.dp).width(500.dp)
         ) {
@@ -278,6 +286,7 @@ private fun Hero(items: List<Movie>, nav: Nav, focus: FocusRequester) {
                 )
                 IconAction(Icons.Rounded.Info, "More info", { nav.push(Route.MovieInfo(m)) })
             }
+        }
         }
         Row(
             Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 44.dp),

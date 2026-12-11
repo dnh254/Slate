@@ -53,6 +53,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -176,6 +179,7 @@ fun MainShell() {
 
     // Pressing ▲ twice quickly jumps straight to the top bar from anywhere on the screen.
     val barFocus = remember { FocusRequester() }
+    val frost = remember { HazeState() }
     var lastUp by remember { mutableLongStateOf(0L) }
     Box(
         Modifier.fillMaxSize().background(Palette.Bg).onPreviewKeyEvent { e ->
@@ -188,9 +192,11 @@ fun MainShell() {
             double && runCatching { barFocus.requestFocus() }.isSuccess
         }
     ) {
-        // Screens fade into each other instead of cutting.
+        // Screens fade into each other instead of cutting. They're also the blur source for the
+        // frosted top bar and update card floating above them.
         Crossfade(
             targetState = current,
+            modifier = Modifier.fillMaxSize().haze(frost),
             animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
             label = "route",
         ) { route ->
@@ -206,8 +212,10 @@ fun MainShell() {
                 Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))
             )
         )
-        TopBar(selected = nav.stack.first(), focus = barFocus, onSelect = { nav.root(it) })
-        UpdatePrompt(Modifier.align(Alignment.BottomEnd).padding(28.dp))
+        CompositionLocalProvider(LocalFrostSource provides frost) {
+            TopBar(selected = nav.stack.first(), focus = barFocus, onSelect = { nav.root(it) })
+            UpdatePrompt(Modifier.align(Alignment.BottomEnd).padding(28.dp))
+        }
     }
     LaunchedEffect(Unit) {
         delay(4000) // let the app settle first
@@ -225,7 +233,7 @@ private fun UpdatePrompt(modifier: Modifier) {
     val first = remember { FocusRequester() }
     // Doesn't grab focus (that would hijack the remote mid-browse); reach it with the D-pad, or use
     // Settings → About → Check for updates.
-    Column(modifier.width(340.dp).glass(RoundedCornerShape(16.dp)).padding(18.dp)) {
+    Column(modifier.width(340.dp).frosted(RoundedCornerShape(16.dp)).padding(18.dp)) {
         Text("Update available", style = MaterialTheme.typography.titleMedium)
         Text("${r.name} is ready to install.", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
         val p = Updater.progress
@@ -291,7 +299,7 @@ private fun TopBar(selected: Route, focus: FocusRequester, onSelect: (Route) -> 
     Box(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 28.dp)) {
         Wordmark(22.sp, Modifier.align(Alignment.CenterStart))
         Row(
-            Modifier.align(Alignment.Center).glass(RoundedCornerShape(26.dp)).padding(5.dp),
+            Modifier.align(Alignment.Center).frosted(RoundedCornerShape(26.dp)).padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -342,7 +350,7 @@ private fun TopTab(label: String, selected: Boolean, modifier: Modifier, onClick
 @Composable
 private fun GlassIcon(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = CircleShape
-    Box(Modifier.size(44.dp).glass(shape)) {
+    Box(Modifier.size(44.dp).frosted(shape)) {
         FocusCard(
             onClick = onClick,
             modifier = Modifier.fillMaxSize(),

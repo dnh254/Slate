@@ -1,5 +1,11 @@
 package com.tiptv.app.ui
 
+import dev.chrisbanes.haze.haze
+
+import dev.chrisbanes.haze.HazeState
+
+import androidx.compose.runtime.CompositionLocalProvider
+
 import androidx.compose.runtime.produceState
 import com.tiptv.app.data.Imdb
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -251,7 +257,7 @@ fun FactsPanel(facts: List<Pair<String, String?>>, modifier: Modifier = Modifier
     Column(
         modifier
             .width(290.dp)
-            .glass(RoundedCornerShape(16.dp), strong = true)
+            .frosted(RoundedCornerShape(16.dp), strong = true)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -345,13 +351,15 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(d?.backdrop ?: movie.backdrop ?: d?.poster ?: movie.poster)
+        val frost = remember { HazeState() }
+        Box(Modifier.fillMaxSize().haze(frost)) { Backdrop(d?.backdrop ?: movie.backdrop ?: d?.poster ?: movie.poster) }
         val list = rememberLazyListState()
         val scrolled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120
         val dim by animateFloatAsState(if (scrolled) 0.85f else 0f, tween(300), label = "dim")
         Box(Modifier.fillMaxSize().background(Palette.Bg.copy(alpha = dim)))
         // The first screenful is just the artwork with the info at the bottom; cast and
         // "More like this" sit below it and are reached by scrolling down.
+        CompositionLocalProvider(LocalFrostSource provides frost) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = maxHeight - 0.dp
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -427,6 +435,7 @@ fun MovieDetailScreen(movie: Movie, nav: Nav) {
             }
         }
         }
+        }
     }
 }
 
@@ -492,13 +501,15 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(d?.backdrop ?: series.backdrop ?: d?.poster ?: series.cover)
+        val frost = remember { HazeState() }
+        Box(Modifier.fillMaxSize().haze(frost)) { Backdrop(d?.backdrop ?: series.backdrop ?: d?.poster ?: series.cover) }
         val list = rememberLazyListState()
         val scrolled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120
         val dim by animateFloatAsState(if (scrolled) 0.85f else 0f, tween(300), label = "dim")
         Box(Modifier.fillMaxSize().background(Palette.Bg.copy(alpha = dim)))
         // The first screenful is just the artwork with the info at the bottom; cast and
         // "More like this" sit below it and are reached by scrolling down.
+        CompositionLocalProvider(LocalFrostSource provides frost) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = maxHeight - 52.dp
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -600,6 +611,7 @@ fun SeriesDetailScreen(series: Series, nav: Nav) {
                     PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
                 }
             }
+        }
         }
         }
     }

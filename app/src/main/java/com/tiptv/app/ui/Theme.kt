@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.clip
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
@@ -65,14 +71,39 @@ private val AppTypography = Typography(
 )
 
 /**
- * "Liquid glass" surface: a smoky translucent tint, a soft light sheen from the top and a thin
- * bright rim. (Android TV can't blur what's behind a view, so the frost is suggested by the
- * tint, sheen and rim rather than a real blur.)
+ * Frosted glass without a blur source: a milky grey tint, a soft sheen from the top and a thin
+ * light rim. Used where there's nothing behind to blur (plain black screens, over video).
  */
 fun Modifier.glass(shape: Shape, strong: Boolean = false): Modifier = this
-    .background(if (strong) Color(0xB3121215) else Color(0x80121215), shape)
-    .background(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x08FFFFFF), Color(0x03FFFFFF))), shape)
-    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x26FFFFFF))), shape)
+    .background(if (strong) Color(0xC21E1F23) else Color(0x9E1E1F23), shape)
+    .background(Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x0FFFFFFF), Color(0x08FFFFFF))), shape)
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x1AFFFFFF), Color(0x24FFFFFF))), shape)
+
+/** The blur source for frosted glass in this part of the screen (set by whoever draws the backdrop). */
+val LocalFrostSource = staticCompositionLocalOf<HazeState?> { null }
+
+private val FrostStyle = HazeStyle(
+    backgroundColor = Color.Black,
+    tint = HazeTint(Color(0x4D202226)),
+    blurRadius = 28.dp,
+    noiseFactor = 0.08f,
+    // Android 11 and older can't blur: a denser frosted tint instead.
+    fallbackTint = HazeTint(Color(0xD91A1B1F)),
+)
+
+/**
+ * Frosted / blurred glass: blurs what's behind it (Android 12+) when a blur source is provided via
+ * [LocalFrostSource], otherwise falls back to the frosted tint of [glass].
+ */
+@Composable
+fun Modifier.frosted(shape: Shape, strong: Boolean = false): Modifier {
+    val source = LocalFrostSource.current ?: return glass(shape, strong)
+    return this
+        .clip(shape)
+        .hazeChild(source, FrostStyle)
+        .background(Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color(0x05FFFFFF))), shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x14FFFFFF), Color(0x24FFFFFF))), shape)
+}
 
 /** True on phones and tablets (touch screen, not a TV). */
 fun isTouchDevice(context: Context): Boolean {

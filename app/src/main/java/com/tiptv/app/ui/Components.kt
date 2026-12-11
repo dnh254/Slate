@@ -120,7 +120,7 @@ fun FocusCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .then(if (glass && !focused) Modifier.glass(shape) else Modifier)
+            .then(if (glass && !focused) Modifier.frosted(shape) else Modifier)
             .then(if (ring > 0f) Modifier.border(2.5.dp, Palette.Text.copy(alpha = ring), shape) else Modifier)
             .clip(shape)
             .background(fill)
