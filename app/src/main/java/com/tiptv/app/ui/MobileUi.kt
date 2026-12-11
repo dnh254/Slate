@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -107,7 +108,10 @@ import androidx.compose.material.icons.rounded.Movie as MovieIcon
  */
 
 val MobileTopBarHeight = 56.dp
-val MobileTabBarHeight = 64.dp
+val MobileTabBarHeight = 62.dp
+
+/** Space to leave at the end of tab screens' lists so the last row clears the floating dock. */
+val DockClearance = if (MobileApp) 92.dp else 0.dp
 
 private class MobileTab(val route: Route, val label: String, val icon: ImageVector)
 
@@ -145,7 +149,9 @@ private fun MobileShell() {
             Column(
                 Modifier.fillMaxSize().padding(
                     top = if (tab && route != Route.Home) MobileTopBarHeight else 0.dp,
-                    bottom = if (tab) MobileTabBarHeight else 0.dp,
+                    // Tab screens run under the floating dock (so it has something to blur);
+                    // their lists end with DockClearance of empty space instead.
+                    bottom = 0.dp,
                 )
             ) {
                 if (backBar) {
@@ -215,28 +221,37 @@ private fun MobileTopBar(overArt: Boolean, showGuide: Boolean, nav: Nav) {
     }
 }
 
-/** Bottom tab bar on frosted glass. */
+/** Floating dock: a frosted-glass pill like the TV's top bar, with the current tab lit inside it. */
 @Composable
 private fun MobileTabBar(selected: Route, modifier: Modifier, onSelect: (Route) -> Unit) {
     Row(
-        modifier.fillMaxWidth().height(MobileTabBarHeight).frosted(RectangleShape, strong = true),
+        modifier
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .height(MobileTabBarHeight)
+            .frosted(RoundedCornerShape(MobileTabBarHeight / 2), strong = true)
+            .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         mobileTabs.forEach { t ->
             val sel = t.route == selected
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { onSelect(t.route) },
+                Modifier.weight(1f).fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelect(t.route) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(t.icon, null, tint = if (sel) Palette.Text else Palette.Faint, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.height(3.dp))
+                Icon(t.icon, null, tint = if (sel) Palette.Text else Palette.Muted, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     t.label,
-                    color = if (sel) Palette.Text else Palette.Faint,
+                    color = if (sel) Palette.Text else Palette.Muted,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -457,7 +472,7 @@ internal fun MobileBrowseLayout(
                 columns = GridCells.Adaptive(104.dp),
                 state = st.grid,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = DockClearance),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -545,7 +560,7 @@ internal fun MobileLiveLayout(
         } else {
             LazyColumn(
                 state = st.channelList,
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = DockClearance),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(channels, key = { i, c -> "$i|${c.id}" }) { i, ch ->

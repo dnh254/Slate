@@ -726,6 +726,9 @@ private fun CloudSyncSettings() {
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
     var shownCode by remember { mutableStateOf<String?>(null) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var locked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var working by remember { mutableStateOf(false) }
     val now by rememberNow()
@@ -760,6 +763,90 @@ private fun CloudSyncSettings() {
             )
             return@SettingBlock
         }
+        // ---- Slate account: sign in on every device with the same email and password.
+        if (CloudSync.account != null) {
+            AddonStatus(true, "SIGNED IN")
+            Text("Signed in as ${CloudSync.account}", style = MaterialTheme.typography.titleMedium)
+            val status = when {
+                CloudSync.busy -> "Syncing…"
+                CloudSync.error != null -> "Last sync failed: ${CloudSync.error}"
+                CloudSync.lastSync > 0 -> "Last synced ${ago(now - CloudSync.lastSync)}"
+                else -> "Not synced yet"
+            }
+            Text(status, color = if (CloudSync.error != null) Palette.Danger else Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Sync now", { run { CloudSync.syncNow(throwErrors = true); "Synced." } }, icon = Icons.Rounded.Sync)
+                ConfirmButton("Sign out", {
+                    scope.launch { CloudSync.signOut() }
+                    message = null
+                })
+            }
+            message?.let { (text, ok) ->
+                Spacer(Modifier.height(8.dp))
+                Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+            }
+            return@SettingBlock
+        }
+
+        Text(
+            if (CloudSync.groupId == null) "Sign in with a Slate account on each of your devices (TV, phone, tablet) to sync them."
+            else "This device syncs with a pairing code. Sign in or create an account to use email and password instead.",
+            color = Palette.Muted,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Field("Email", email, { email = it.trim() }, keyboardType = KeyboardType.Email)
+            Field("Password (8+ characters)", password, { password = it }, password = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(if (working) "Working…" else "Sign in", {
+                run {
+                    locked = false
+                    try {
+                        CloudSync.signIn(email, password)
+                    } catch (e: CloudSync.LockedByOldPassword) {
+                        locked = true
+                        throw e
+                    }
+                    password = ""
+                    "Signed in. This device now has your account's sources, settings and progress."
+                }
+            }, icon = Icons.Rounded.Link, primary = true)
+            PillButton("Create account", {
+                run {
+                    CloudSync.createAccount(email, password)
+                    password = ""
+                    "Account created. Sign in with it on your other devices."
+                }
+            }, icon = Icons.Rounded.CloudUpload)
+            PillButton("Forgot password", {
+                run {
+                    CloudSync.resetPassword(email)
+                    "Check your email for a link to choose a new password."
+                }
+            })
+            if (locked) {
+                ConfirmButton("Start fresh", {
+                    run {
+                        CloudSync.startFresh(email, password)
+                        locked = false
+                        password = ""
+                        "Signed in. Your account now syncs this device's data."
+                    }
+                })
+            }
+        }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("NO ACCOUNT: PAIRING CODES", style = MaterialTheme.typography.labelMedium, color = Palette.Faint)
+        Spacer(Modifier.height(10.dp))
+
         if (CloudSync.groupId == null) {
             AddonStatus(false)
             PillButton(
@@ -795,7 +882,7 @@ private fun CloudSyncSettings() {
             }
             Text(status, color = if (CloudSync.error != null) Palette.Danger else Palette.Muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillButton("Sync now", { run { CloudSync.syncNow(throwErrors = true); "Synced." } }, icon = Icons.Rounded.Sync)
                 PillButton("Show pairing code", {
                     run {
@@ -813,10 +900,6 @@ private fun CloudSyncSettings() {
                 Spacer(Modifier.height(12.dp))
                 Text(it, style = MaterialTheme.typography.displaySmall, letterSpacing = 4.sp, color = Palette.Text)
             }
-        }
-        message?.let { (text, ok) ->
-            Spacer(Modifier.height(8.dp))
-            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

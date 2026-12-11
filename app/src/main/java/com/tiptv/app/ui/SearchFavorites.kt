@@ -146,7 +146,7 @@ fun FavoritesScreen(nav: Nav) {
         EmptyState("No favorites yet.\nOpen a channel, movie or series and choose Favorite.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (MobileApp) 12.dp else 24.dp, bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (MobileApp) 12.dp else 24.dp, bottom = 40.dp + DockClearance)) {
         item {
             Text(
                 "Favorites",

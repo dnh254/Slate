@@ -76,6 +76,7 @@ object CloudSync {
         store = app.getSharedPreferences("tiptv", Context.MODE_PRIVATE)
         meta = app.getSharedPreferences("tiptv_sync", Context.MODE_PRIVATE)
         groupId = meta.getString("group", null)
+        account = meta.getString("account", null)
         lastSync = meta.getLong("lastSync", 0L)
         store.registerOnSharedPreferenceChangeListener(listener)
     }
@@ -159,13 +160,18 @@ object CloudSync {
         val doc = found ?: throw IllegalArgumentException("That code wasn't found. Check it, or make a new one.")
         if (doc.updated < System.currentTimeMillis()) throw IllegalArgumentException("That code has expired. Make a new one.")
         val o = JSONObject(doc.text)
+        adoptGroup(o.getString("g"), o.getString("k"))
+    }
+
+    /** Switches this device to group [gid]: the group's data replaces this device's, except sources are merged. */
+    private suspend fun adoptGroup(gid: String, key: String) {
         val localPlaylists = store.getString("playlists", "[]") ?: "[]"
         meta.edit().apply {
-            putString("group", o.getString("g"))
-            putString("key", o.getString("k"))
+            putString("group", gid)
+            putString("key", key)
             SECTIONS.keys.forEach { putLong("mod_$it", 0L) } // the group's copy wins
         }.commit()
-        groupId = o.getString("g")
+        groupId = gid
         syncNow(throwErrors = true)
         // Keep any sources this device had that the group doesn't.
         val merged = JSONArray(store.getString("playlists", "[]") ?: "[]")
@@ -189,9 +195,99 @@ object CloudSync {
     /** Stops syncing on this device. Its data and the other devices are left as they are. */
     fun leave() {
         soonJob?.cancel()
-        meta.edit().remove("group").remove("key").commit()
+        meta.edit().remove("group").remove("key").remove("account").commit()
         groupId = null
+        account = null
         error = null
+    }
+
+    // ---------------------------------------------------------------- accounts
+
+    /*
+     * A Slate account (Firebase email + password) holds the sync group for its owner in
+     * users/{uid}: the group id and key, encrypted with a key derived from the password. Signing
+     * in on any device unlocks it and joins that group, so no pairing code is needed. The cloud
+     * still never sees the data or the key.
+     */
+
+    /** Email of the account this device is signed in to, or null. */
+    var account by mutableStateOf<String?>(null); private set
+
+    /** The account's sync data was locked with an older password (after a password reset). */
+    class LockedByOldPassword : Exception(
+        "Your password was reset, so the data synced under the old password can't be unlocked. " +
+            "Choose \"Start fresh\" to sync this device's data to the account instead."
+    )
+
+    private suspend fun accountKey(uid: String, password: String) = Cloud.keyFromCode(password, "slate-account:$uid")
+
+    private suspend fun saveGroupTo(uid: String, password: String, onlyIfNew: Boolean) {
+        if (groupId == null) createGroup()
+        val payload = JSONObject().put("g", groupId).put("k", meta.getString("key", null)).toString()
+        Cloud.write("users/$uid", accountKey(uid, password), payload, System.currentTimeMillis(), ifVersion = if (onlyIfNew) "" else null)
+    }
+
+    private fun rememberAccount(email: String) {
+        meta.edit().putString("account", email).commit()
+        account = email
+    }
+
+    private fun checkInput(email: String, password: String) {
+        if (!email.contains('@') || email.length < 5) throw IllegalArgumentException("Enter your email address.")
+        if (password.length < 8) throw IllegalArgumentException("Use a password of at least 8 characters.")
+    }
+
+    /** Makes a new account. Whatever this device has (or its current sync group) becomes the account's data. */
+    suspend fun createAccount(email: String, password: String) {
+        val mail = email.trim()
+        checkInput(mail, password)
+        val uid = Cloud.signInWithEmail(mail, password, create = true)
+        saveGroupTo(uid, password, onlyIfNew = true)
+        rememberAccount(mail)
+        syncNow(throwErrors = true)
+    }
+
+    /** Signs in and joins the account's data (sources are merged; everything else comes from the account). */
+    suspend fun signIn(email: String, password: String) {
+        val mail = email.trim()
+        checkInput(mail, password)
+        val uid = Cloud.signInWithEmail(mail, password, create = false)
+        val doc = try {
+            Cloud.read("users/$uid", accountKey(uid, password))
+        } catch (e: javax.crypto.AEADBadTagException) {
+            throw LockedByOldPassword()
+        }
+        if (doc == null) {
+            // Account with nothing synced yet: this device's data becomes the account's.
+            saveGroupTo(uid, password, onlyIfNew = true)
+        } else {
+            val o = JSONObject(doc.text)
+            if (o.getString("g") != groupId) adoptGroup(o.getString("g"), o.getString("k"))
+        }
+        rememberAccount(mail)
+        syncNow(throwErrors = true)
+    }
+
+    /** After a password reset: link the account to this device's data under the new password. */
+    suspend fun startFresh(email: String, password: String) {
+        val mail = email.trim()
+        checkInput(mail, password)
+        val uid = Cloud.signInWithEmail(mail, password, create = false)
+        saveGroupTo(uid, password, onlyIfNew = false)
+        rememberAccount(mail)
+        syncNow(throwErrors = true)
+    }
+
+    suspend fun resetPassword(email: String) {
+        val mail = email.trim()
+        if (!mail.contains('@')) throw IllegalArgumentException("Enter your email address first.")
+        Cloud.sendPasswordReset(mail)
+    }
+
+    /** Signs out of the account and stops syncing here. This device keeps its data. */
+    suspend fun signOut() {
+        leave()
+        Cloud.signOut()
     }
 
     // ---------------------------------------------------------------- sync

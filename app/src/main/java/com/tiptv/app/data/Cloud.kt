@@ -75,6 +75,57 @@ object Cloud {
         return t
     }
 
+    /**
+     * Signs in to (or with [create], makes) a Slate account with email and password, replacing
+     * this device's anonymous sign-in. Returns the account's id.
+     */
+    suspend fun signInWithEmail(email: String, password: String, create: Boolean): String = authLock.withLock {
+        val method = if (create) "accounts:signUp" else "accounts:signInWithPassword"
+        val o = try {
+            postJson(
+                "https://identitytoolkit.googleapis.com/v1/$method?key=$apiKey",
+                JSONObject().put("email", email).put("password", password).put("returnSecureToken", true),
+            )
+        } catch (e: IOException) {
+            throw IOException(authMessage(e.message.orEmpty()))
+        }
+        idToken = o.getString("idToken")
+        idTokenExpires = System.currentTimeMillis() + (o.optString("expiresIn", "3600").toLongOrNull() ?: 3600) * 1000
+        prefs.edit().putString("refreshToken", o.getString("refreshToken")).commit()
+        o.getString("localId")
+    }
+
+    /** Emails a password-reset link for [email]. */
+    suspend fun sendPasswordReset(email: String) {
+        try {
+            postJson(
+                "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=$apiKey",
+                JSONObject().put("requestType", "PASSWORD_RESET").put("email", email),
+            )
+        } catch (e: IOException) {
+            throw IOException(authMessage(e.message.orEmpty()))
+        }
+    }
+
+    /** Forgets the signed-in account on this device (it falls back to an anonymous sign-in). */
+    suspend fun signOut() = authLock.withLock {
+        idToken = null
+        idTokenExpires = 0L
+        prefs.edit().remove("refreshToken").commit()
+    }
+
+    private fun authMessage(raw: String): String = when {
+        "EMAIL_EXISTS" in raw -> "There's already an account with that email. Sign in instead."
+        "EMAIL_NOT_FOUND" in raw || "INVALID_PASSWORD" in raw || "INVALID_LOGIN_CREDENTIALS" in raw -> "Wrong email or password."
+        "INVALID_EMAIL" in raw || "MISSING_EMAIL" in raw -> "That doesn't look like an email address."
+        "WEAK_PASSWORD" in raw || "MISSING_PASSWORD" in raw -> "Use a password of at least 8 characters."
+        "USER_DISABLED" in raw -> "This account has been turned off."
+        "TOO_MANY_ATTEMPTS" in raw -> "Too many attempts. Wait a few minutes and try again."
+        "OPERATION_NOT_ALLOWED" in raw || "ADMIN_ONLY_OPERATION" in raw ->
+            "Email accounts aren't turned on in Firebase yet (Authentication → Sign-in method → Email/Password)."
+        else -> raw.removePrefix("Firebase: ").ifBlank { "Couldn't reach the account service." }
+    }
+
     private suspend fun postJson(url: String, body: JSONObject, bearer: String? = null): JSONObject =
         send(Request.Builder().url(url).post(body.toString().toRequestBody(json)), bearer)
 
@@ -91,6 +142,9 @@ object Cloud {
             // Firestore reports a failed precondition ("only if unchanged") as 400 FAILED_PRECONDITION.
             val status = runCatching { JSONObject(text).getJSONObject("error").optString("status") }.getOrNull()
             if (status == "FAILED_PRECONDITION" || status == "ALREADY_EXISTS" || status == "ABORTED") throw Conflict()
+            if (status == "PERMISSION_DENIED") {
+                throw IOException("Firebase refused access. Update the Firestore rules (README → Cloud sync).")
+            }
             if (!r.isSuccessful) {
                 val msg = runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrNull()
                 throw IOException("Firebase: ${msg ?: "HTTP ${r.code}"}")

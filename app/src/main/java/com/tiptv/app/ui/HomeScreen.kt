@@ -94,7 +94,7 @@ fun HomeScreen(nav: Nav) {
         runCatching { heroFocus.requestFocus() }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp + DockClearance)) {
         item {
             if (featured.isNotEmpty()) {
                 if (MobileApp) MobileHero(featured, nav) else Hero(featured, nav, heroFocus)

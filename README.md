@@ -77,7 +77,7 @@ Keeps sources, favorites, settings, subtitle choices and watch progress the same
 ### One-time Firebase setup
 
 1. Go to [console.firebase.google.com](https://console.firebase.google.com), choose **Create a project**, name it `Slate`. Google Analytics can be turned off.
-2. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable → Save.**
+2. **Build → Authentication → Get started → Sign-in method:** enable **Email/Password** (for Slate accounts) and **Anonymous** (for pairing codes), and save each.
 3. **Build → Firestore Database → Create database.** Pick a location close to you and choose **production mode**.
 4. In Firestore, open the **Rules** tab, replace everything with the rules below, and click **Publish**:
 
@@ -91,6 +91,9 @@ Keeps sources, favorites, settings, subtitle choices and watch progress the same
        match /pairing/{code} {
          allow get, create, delete: if request.auth != null && code.size() == 64;
        }
+       match /users/{uid} {
+         allow get, create, update: if request.auth != null && request.auth.uid == uid;
+       }
      }
    }
    ```
@@ -98,7 +101,15 @@ Keeps sources, favorites, settings, subtitle choices and watch progress the same
 5. Open **Project settings** (gear icon). Under **General**, copy the **Project ID** and the **Web API key**.
 6. In this GitHub repository, open **Settings → Secrets and variables → Actions** and add two repository secrets: `FIREBASE_PROJECT_ID` and `FIREBASE_API_KEY`. Then rebuild: push a change, or use **Actions → Build APK → Run workflow**.
 
-### Using it
+### Using it with an account (recommended)
+
+1. On the device that has your sources set up (for example the TV), open **Settings → Sync devices**, enter an email and a password (8+ characters) and choose **Create account**. That device's sources, settings and progress become the account's.
+2. On every other device (phone, tablet, another TV), enter the same email and password and choose **Sign in**. It gets the account's sources, favorites, settings and progress; any sources it already had are kept and shared too.
+3. **Sign out** stops syncing on that device; it keeps its data.
+
+The account only unlocks your data: the sync key is stored encrypted with your password, so Firebase can't read it. If you reset a forgotten password (**Forgot password** sends a link), the data synced under the old password can't be unlocked any more. Sign in with the new password and choose **Start fresh** to sync that device's data to the account again.
+
+### Using it with pairing codes (no account)
 
 1. On the device that has your sources set up (for example the TV), open **Settings → Sync devices → Start syncing from this device**.
 2. Choose **Show pairing code**. It shows a code like `ABCD-2345`, valid for 10 minutes.
