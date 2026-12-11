@@ -271,7 +271,7 @@ private fun ChannelRow(
 
 @Composable
 private fun ChannelInfoPanel(ch: Channel?, now: Long, preview: LivePreview, onPlay: () -> Unit, modifier: Modifier) {
-    Column(modifier.background(Palette.Panel).padding(20.dp)) {
+    Column(modifier.padding(10.dp).glass(RoundedCornerShape(18.dp), strong = true).padding(14.dp)) {
         if (ch == null) {
             Text("Select a channel to see what's on.", color = Palette.Muted)
         } else {

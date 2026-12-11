@@ -286,7 +286,7 @@ private fun WelcomeHeader(nav: Nav, focus: FocusRequester, channelCount: Int) {
     Column(Modifier.fillMaxWidth().padding(start = 40.dp, top = 48.dp, bottom = 12.dp)) {
         Text("WELCOME BACK", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
         Spacer(Modifier.height(6.dp))
-        Text(Store.active?.name ?: "TiPTV", style = MaterialTheme.typography.displaySmall)
+        Text(Store.active?.name ?: "Slate", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(6.dp))
         Text("$channelCount live channels ready", color = Palette.Muted)
         Spacer(Modifier.height(18.dp))

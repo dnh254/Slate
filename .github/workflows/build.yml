@@ -71,28 +71,30 @@ jobs:
         run: gradle assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk TiPTV.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Slate.apk
+          cp Slate.apk TiPTV.apk  # old name, still used by the Downloader code
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TiPTV-1.0.${{ github.run_number }}
-          path: TiPTV.apk
+          name: Slate-1.0.${{ github.run_number }}
+          path: Slate.apk
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: TiPTV 1.0.${{ github.run_number }}
-          files: TiPTV.apk
+          name: Slate 1.0.${{ github.run_number }}
+          files: Slate.apk
           make_latest: true
 
-      # Fixed link used by the Downloader short code 4891101:
-      # https://github.com/dnh254/TiPTV/releases/download/latest/TiPTV.apk
+      # Fixed links: https://github.com/dnh254/Slate/releases/download/latest/Slate.apk
+      # and the old .../TiPTV.apk name that the Downloader short code 4891101 points at.
       - name: Update the "latest" download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view latest >/dev/null 2>&1 || \
-            gh release create latest --title "TiPTV (always the newest build)" \
+            gh release create latest --title "Slate (always the newest build)" \
               --notes "Fixed download link for Downloader (short code 4891101). Updated by every build." --latest=false
-          gh release upload latest TiPTV.apk --clobber
+          gh release upload latest Slate.apk TiPTV.apk --clobber

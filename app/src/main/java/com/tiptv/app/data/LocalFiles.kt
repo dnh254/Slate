@@ -53,7 +53,7 @@ object LocalFiles {
      * blank means everything, or only plugged-in drives when [removableOnly].
      */
     fun load(root: String, progress: (String) -> Unit, removableOnly: Boolean = false): Library {
-        if (!hasPermission()) throw IllegalStateException("TiPTV needs permission to read your videos. Edit this source and allow access.")
+        if (!hasPermission()) throw IllegalStateException("Slate needs permission to read your videos. Edit this source and allow access.")
         progress("Looking for videos…")
         val volumes = if (Build.VERSION.SDK_INT >= 29) MediaStore.getExternalVolumeNames(app).toList() else listOf("external")
         val wantedRoot = root.trim().trimEnd('/')

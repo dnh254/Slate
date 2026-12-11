@@ -310,7 +310,7 @@ class PlayerActivity : ComponentActivity() {
             setShowRewindButton(false)
             setShowNextButton(false)
             setShowPreviousButton(false)
-            // Movies and episodes use TiPTV's own controls (VodControls) instead.
+            // Movies and episodes use Slate's own controls (VodControls) instead.
             useController = live
             isFocusable = true
             isFocusableInTouchMode = true

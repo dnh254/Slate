@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.material3.MaterialTheme
@@ -25,17 +30,22 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Dark, cinematic palette: near-black canvas, soft panels, violet accent, white focus. */
+/**
+ * Slate palette: true OLED black, a ladder of neutral greys, and a light slate grey (from the
+ * logo) for highlights. White marks focus. No colour accents apart from LIVE red.
+ */
 object Palette {
-    val Bg = Color(0xFF09090D)
-    val Panel = Color(0xFF111118)
-    val Card = Color(0xFF1A1A24)
-    val Raised = Color(0xFF262634)
-    val Accent = Color(0xFF8B5CF6)
-    val AccentSoft = Color(0x338B5CF6)
-    val Text = Color(0xFFF4F4F8)
-    val Muted = Color(0xFFA3A3B8)
-    val Faint = Color(0xFF5C5C70)
+    val Bg = Color(0xFF000000)
+    val Panel = Color(0xFF0B0B0D)
+    val Card = Color(0xFF151518)
+    val Raised = Color(0xFF202024)
+    /** Light slate grey; anything drawn on it uses dark text ([OnAccent]). */
+    val Accent = Color(0xFFCBD3DD)
+    val OnAccent = Color(0xFF000000)
+    val AccentSoft = Color(0x24FFFFFF)
+    val Text = Color(0xFFF2F4F7)
+    val Muted = Color(0xFF9EA3AB)
+    val Faint = Color(0xFF5B5F66)
     val Live = Color(0xFFEF4444)
     val Danger = Color(0xFFF87171)
 }
@@ -51,6 +61,16 @@ private val AppTypography = Typography(
     labelMedium = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp),
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
+
+/**
+ * "Liquid glass" surface: a smoky translucent tint, a soft light sheen from the top and a thin
+ * bright rim. (Android TV can't blur what's behind a view, so the frost is suggested by the
+ * tint, sheen and rim rather than a real blur.)
+ */
+fun Modifier.glass(shape: Shape, strong: Boolean = false): Modifier = this
+    .background(if (strong) Color(0xB3121215) else Color(0x80121215), shape)
+    .background(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x08FFFFFF), Color(0x03FFFFFF))), shape)
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x26FFFFFF))), shape)
 
 /** True on phones and tablets (touch screen, not a TV). */
 fun isTouchDevice(context: Context): Boolean {

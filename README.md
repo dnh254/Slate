@@ -1,4 +1,4 @@
-# TiPTV
+# Slate
 
 An IPTV and media app for Android TV / Google TV (built for the TCL C6K).
 
@@ -21,7 +21,7 @@ You don't need Android Studio. Every push to `main` runs **GitHub Actions** (`.g
 The newest APK is always available at:
 
 ```
-https://github.com/<your-user>/<your-repo>/releases/latest/download/TiPTV.apk
+https://github.com/<your-user>/<your-repo>/releases/latest/download/Slate.apk
 ```
 
 > Make the repository **public** so the TV can download that link without signing in. The code contains no passwords: you enter your sources on the TV.
@@ -38,23 +38,25 @@ Android only installs an update over an existing app when both were signed with 
 1. **Turn on developer mode:** *Settings → System → About*, then click **Android TV OS build** 7 times.
 2. Install **Downloader** (by AFTVnews) from the Play Store.
 3. *Settings → Apps → Security & restrictions → Unknown sources* and turn on **Downloader**.
-4. Open Downloader and enter the `releases/latest/download/TiPTV.apk` URL above (or a short link to it). Then choose **Install**.
-5. TiPTV appears in your apps row. Press and hold it to move it to your favorites.
+4. Open Downloader and enter the `releases/latest/download/Slate.apk` URL above (or a short link to it). Then choose **Install**.
+5. Slate appears in your apps row. Press and hold it to move it to your favorites.
 
-To update, open the same URL in Downloader again. It always points to the newest build.
+Shortcut: type the Downloader code **4891101** instead of the URL. It always gets the newest build.
+
+After that, Slate updates itself: when a new build is out it offers **Update now** on start (or use *Settings → About → Check for updates*).
 
 ### Alternative: ADB over the network
 
 ```powershell
 adb connect <tv-ip-address>:5555
-adb install -r TiPTV.apk
+adb install -r Slate.apk
 ```
 
 (This needs *Developer options → USB debugging* or *Network debugging* turned on on the TV.)
 
 ## Phones and tablets
 
-The same APK also runs on Android phones and tablets (Android 8 or newer). Open the `TiPTV.apk` link in the phone's browser, allow the browser to install apps when asked, and install.
+The same APK also runs on Android phones and tablets (Android 8 or newer). Open the `Slate.apk` link in the phone's browser, allow the browser to install apps when asked, and install.
 
 - The app runs in landscape, with the same layout as on the TV, scaled to fit the screen.
 - Tap anything to open it. In the TV Guide, swipe left or right to move through time.
@@ -75,7 +77,7 @@ Keeps sources, favorites, settings, subtitle choices and watch progress the same
 
 ### One-time Firebase setup
 
-1. Go to [console.firebase.google.com](https://console.firebase.google.com), choose **Create a project**, name it `TiPTV`. Google Analytics can be turned off.
+1. Go to [console.firebase.google.com](https://console.firebase.google.com), choose **Create a project**, name it `Slate`. Google Analytics can be turned off.
 2. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable → Save.**
 3. **Build → Firestore Database → Create database.** Pick a location close to you and choose **production mode**.
 4. In Firestore, open the **Rules** tab, replace everything with the rules below, and click **Publish**:

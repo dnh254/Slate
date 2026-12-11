@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="tiptv_bg">#FF09090D</color>
+    <color name="tiptv_bg">#FF000000</color>
 
-    <style name="Theme.TiPTV" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Slate" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/tiptv_bg</item>
         <item name="android:colorBackground">@color/tiptv_bg</item>
         <item name="android:windowFullscreen">true</item>

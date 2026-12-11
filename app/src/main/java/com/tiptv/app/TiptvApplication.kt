@@ -20,7 +20,7 @@ class TiptvApplication : Application(), ImageLoaderFactory {
         watchDrives()
         Cloud.init(this)
         CloudSync.init(this)
-        // Sync while any TiPTV screen is showing, and once more when the app goes to the background.
+        // Sync while any Slate screen is showing, and once more when the app goes to the background.
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (started++ == 0) CloudSync.onForeground()

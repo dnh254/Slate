@@ -210,9 +210,10 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, active: Bo
         modifier = Modifier.height(42.dp).widthIn(min = 42.dp),
         shape = RoundedCornerShape(50),
         focusScale = 1.06f,
-        background = if (active) Palette.AccentSoft else Palette.Raised.copy(alpha = 0.85f),
-        focusedBackground = Palette.Text,
+        background = if (active) Palette.AccentSoft else Color.Transparent,
+        focusedBackground = Color.White,
         showRing = false,
+        glass = !active,
     ) { focused ->
         Row(
             Modifier.fillMaxHeight().padding(horizontal = if (focused) 16.dp else 11.dp),
@@ -235,7 +236,7 @@ fun FactsPanel(facts: List<Pair<String, String?>>, modifier: Modifier = Modifier
     Column(
         modifier
             .width(290.dp)
-            .background(Palette.Panel.copy(alpha = 0.78f), RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), strong = true)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -610,7 +611,7 @@ private fun EpisodeRow(series: Series, ep: Episode, progress: Float?, watched: B
                         Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Palette.Accent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Check, "Watched", tint = Color.White, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Check, "Watched", tint = Palette.OnAccent, modifier = Modifier.size(14.dp))
                     }
                 }
             }

@@ -144,7 +144,7 @@ fun SettingsScreen(nav: Nav) {
         item { SettingsLabel("About") }
         item {
             Column {
-                Text("TiPTV ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                Text("Slate ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                 if (lib != null) {
                     Text(
                         "${lib.channels.size} channels · ${lib.movies.size} movies · ${lib.series.size} series",
@@ -171,7 +171,7 @@ private fun SettingsLabel(text: String) {
 @Composable
 private fun SettingBlock(title: String, help: String, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Palette.Panel, RoundedCornerShape(12.dp)).padding(18.dp)
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(18.dp)
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(help, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
@@ -481,7 +481,7 @@ fun PlaylistEditor(existing: Playlist?, onDone: () -> Unit, onCancel: (() -> Uni
             PlaylistType.M3U, PlaylistType.LOCAL -> Unit
         }
         if (type == PlaylistType.LOCAL && !LocalFiles.hasPermission()) {
-            error = "Allow TiPTV to read your videos first"
+            error = "Allow Slate to read your videos first"
             return
         }
         if (type == PlaylistType.XTREAM && p.password.isEmpty()) {
@@ -671,7 +671,7 @@ private fun PlexLinkBox(
     onPick: (PlexServer) -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().background(Palette.Panel, RoundedCornerShape(12.dp)).padding(18.dp)
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(18.dp)
     ) {
         if (code != null) {
             Text("Go to", color = Palette.Muted)
@@ -911,7 +911,7 @@ private fun LocalFilesBox(selected: String, onSelect: (String) -> Unit) {
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted = it }
     if (!granted) {
-        Text("TiPTV needs permission to see the videos on this TV and on plugged-in drives.", color = Palette.Muted)
+        Text("Slate needs permission to see the videos on this TV and on plugged-in drives.", color = Palette.Muted)
         PillButton("Allow access to videos", { ask.launch(LocalFiles.permission) }, icon = Icons.Rounded.Check, primary = true)
         return
     }

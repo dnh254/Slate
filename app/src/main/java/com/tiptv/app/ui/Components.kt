@@ -88,6 +88,8 @@ fun FocusCard(
     focusedBackground: Color = background,
     showRing: Boolean = true,
     onFocused: () -> Unit = {},
+    /** Draw the unfocused state as liquid glass instead of [background]. */
+    glass: Boolean = false,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -118,6 +120,7 @@ fun FocusCard(
                 scaleX = scale
                 scaleY = scale
             }
+            .then(if (glass && !focused) Modifier.glass(shape) else Modifier)
             .then(if (ring > 0f) Modifier.border(2.5.dp, Palette.Text.copy(alpha = ring), shape) else Modifier)
             .clip(shape)
             .background(fill)
@@ -179,11 +182,12 @@ fun PillButton(
         modifier = modifier.height(42.dp),
         shape = RoundedCornerShape(50),
         focusScale = 1.06f,
-        background = if (primary) Palette.Accent else Palette.Raised,
-        focusedBackground = Palette.Text,
+        background = if (primary) Palette.Accent else Color.Transparent,
+        focusedBackground = Color.White,
         showRing = false,
+        glass = !primary,
     ) { focused ->
-        val color = if (focused) Color.Black else Palette.Text
+        val color = if (focused || primary) Color.Black else Palette.Text
         Row(
             Modifier.fillMaxHeight().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -229,15 +233,16 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         modifier = modifier.height(38.dp),
         shape = RoundedCornerShape(50),
         focusScale = 1.06f,
-        background = if (selected) Palette.Accent else Palette.Card,
-        focusedBackground = Palette.Text,
+        background = if (selected) Palette.Accent else Color.Transparent,
+        focusedBackground = Color.White,
         showRing = false,
         onFocused = onFocused,
+        glass = !selected,
     ) { focused ->
         Box(Modifier.fillMaxHeight().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
             Text(
                 text,
-                color = if (focused) Color.Black else Palette.Text,
+                color = if (focused || selected) Color.Black else Palette.Text,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
             )
@@ -429,15 +434,12 @@ fun EmptyState(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun Wordmark(size: TextUnit = 26.sp, modifier: Modifier = Modifier) {
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = Palette.Text)) { append("Ti") }
-            withStyle(SpanStyle(color = Palette.Accent)) { append("PTV") }
-        },
-        fontSize = size,
-        fontWeight = FontWeight.Black,
-        letterSpacing = (-0.5).sp,
-        modifier = modifier,
+    // The SLATE logo; [size] sets the letter height like a font size would.
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.tiptv.app.R.drawable.wordmark),
+        contentDescription = "Slate",
+        modifier = modifier.height(size.value.dp * 0.82f),
+        contentScale = ContentScale.FillHeight,
     )
 }
 

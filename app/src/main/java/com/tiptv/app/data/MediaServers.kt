@@ -66,7 +66,7 @@ class JellyfinApi(private val p: Playlist) : MediaServerApi {
         val tokenPart = token?.let { ", Token=\"$it\"" } ?: ""
         return mapOf(
             "X-Emby-Authorization" to
-                "MediaBrowser Client=\"TiPTV\", Device=\"Android TV\", DeviceId=\"${Store.deviceId}\", Version=\"1.0.0\"$tokenPart",
+                "MediaBrowser Client=\"Slate\", Device=\"Android TV\", DeviceId=\"${Store.deviceId}\", Version=\"1.0.0\"$tokenPart",
             "Accept" to "application/json",
         )
     }
@@ -521,12 +521,12 @@ class PlexApi(private val p: Playlist) : MediaServerApi {
         fun headers(token: String?): Map<String, String> {
             val m = linkedMapOf(
                 "Accept" to "application/json",
-                "X-Plex-Product" to "TiPTV",
+                "X-Plex-Product" to "Slate",
                 "X-Plex-Version" to "1.0.0",
                 "X-Plex-Client-Identifier" to Store.deviceId,
                 "X-Plex-Platform" to "Android",
                 "X-Plex-Device" to "Android TV",
-                "X-Plex-Device-Name" to "TiPTV",
+                "X-Plex-Device-Name" to "Slate",
             )
             if (!token.isNullOrBlank()) m["X-Plex-Token"] = token
             return m

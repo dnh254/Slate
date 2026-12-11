@@ -19,10 +19,10 @@ import java.io.IOException
 
 /**
  * Checks the GitHub releases for a newer build and installs it. Android always asks the
- * person to confirm the install; the first time it also asks to allow TiPTV to install apps.
+ * person to confirm the install; the first time it also asks to allow Slate to install apps.
  */
 object Updater {
-    private const val REPO = "dnh254/TiPTV"
+    private const val REPO = "dnh254/Slate"
 
     data class Release(val versionCode: Int, val name: String, val apkUrl: String, val notes: String?)
 
@@ -38,7 +38,7 @@ object Updater {
         val req = Request.Builder()
             .url("https://api.github.com/repos/$REPO/releases/latest")
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "TiPTV-updater")
+            .header("User-Agent", "Slate-updater")
             .build()
         val o = Http.client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("GitHub returned HTTP ${r.code}")
@@ -66,14 +66,14 @@ object Updater {
         if (progress != null) return
         message = null
         if (!context.packageManager.canRequestPackageInstalls()) {
-            message = "Allow TiPTV to install updates (\"Install unknown apps\"), then choose Update again."
+            message = "Allow Slate to install updates (\"Install unknown apps\"), then choose Update again."
             try {
                 context.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             } catch (e: ActivityNotFoundException) {
-                message = "Turn on TiPTV under Settings → Apps → Security & restrictions → Unknown sources, then choose Update again."
+                message = "Turn on Slate under Settings → Apps → Security & restrictions → Unknown sources, then choose Update again."
             }
             return
         }
@@ -81,7 +81,7 @@ object Updater {
         try {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
-            val file = File(dir, "TiPTV-${r.versionCode}.apk")
+            val file = File(dir, "Slate-${r.versionCode}.apk")
             withContext(Dispatchers.IO) {
                 Http.client.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { resp ->
                     if (!resp.isSuccessful) throw IOException("Download failed (HTTP ${resp.code})")

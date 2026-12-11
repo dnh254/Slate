@@ -281,16 +281,6 @@ private val tabs = listOf(
     TabItem(Route.Favorites, "My List"),
 )
 
-/**
- * "Glass" surface: a translucent tint with a light top edge and a faint rim, like frosted glass.
- * (Android TV can't blur what's behind a view, so the frost is suggested by the tint and highlight.)
- */
-fun Modifier.glass(shape: Shape): Modifier = this
-    .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-    .background(Color(0x8C14141C), shape)
-    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x0AFFFFFF))), shape)
-    .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF))), shape)
-
 /** Top navigation: wordmark, a glass pill of sections in the middle, search and settings on the right. */
 @Composable
 private fun TopBar(selected: Route, focus: FocusRequester, onSelect: (Route) -> Unit) {
