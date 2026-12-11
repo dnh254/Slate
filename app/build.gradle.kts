@@ -41,7 +41,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val rel = signingConfigs.getByName("release")
-            signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
+            // No debug-key fallback: a release signed with another key could never update the installed app.
+            if (rel.storeFile != null) signingConfig = rel
         }
     }
 
@@ -81,4 +82,13 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
+}
+
+// Fail closed: refuse to package a release APK without the permanent signing key.
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst {
+        if (System.getenv("TIPTV_KEYSTORE").isNullOrBlank()) {
+            throw GradleException("Release signing key missing (TIPTV_KEYSTORE). Refusing to build an APK that can't update the installed app.")
+        }
+    }
 }

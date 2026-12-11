@@ -127,14 +127,14 @@ object Cloud {
      * Encrypts and writes [text] to [path]. With [ifVersion] the write only succeeds if the
      * document hasn't changed since it was read ([Conflict] otherwise); "" means "must not exist yet".
      */
-    suspend fun write(path: String, key: ByteArray, text: String, updated: Long, ifVersion: String? = null) {
-        val body = JSONObject().put(
-            "fields",
-            JSONObject()
-                .put("data", JSONObject().put("stringValue", encrypt(text, key)))
-                .put("updated", JSONObject().put("integerValue", updated.toString()))
-                .put("device", JSONObject().put("stringValue", Store.deviceId)),
-        )
+    suspend fun write(path: String, key: ByteArray, text: String, updated: Long, ifVersion: String? = null, expireAt: Long? = null) {
+        val fields = JSONObject()
+            .put("data", JSONObject().put("stringValue", encrypt(text, key)))
+            .put("updated", JSONObject().put("integerValue", updated.toString()))
+            .put("device", JSONObject().put("stringValue", Store.deviceId))
+        // Firestore deletes the document by itself after this time when a TTL policy is set on "expireAt".
+        if (expireAt != null) fields.put("expireAt", JSONObject().put("timestampValue", rfc3339(expireAt)))
+        val body = JSONObject().put("fields", fields)
         var url = docUrl(path)
         when {
             ifVersion == "" -> url += "?currentDocument.exists=false"
@@ -142,6 +142,10 @@ object Cloud {
         }
         send(Request.Builder().url(url).patch(body.toString().toRequestBody(json)), token())
     }
+
+    private fun rfc3339(ms: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(ms))
 
     suspend fun delete(path: String) {
         runCatching { send(Request.Builder().url(docUrl(path)).delete(), token()) }

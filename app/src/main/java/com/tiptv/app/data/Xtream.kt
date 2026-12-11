@@ -34,6 +34,9 @@ internal fun parseArray(text: String): JSONArray {
 
 internal fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
+/** Percent-encodes one URL path segment (spaces as %20, not "+"). */
+internal fun encPath(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
 /** Adds a scheme and strips any path the user pasted (player_api.php, get.php, …). */
 fun normalizeServer(input: String): String {
     var s = input.trim()
@@ -57,9 +60,9 @@ class XtreamApi(private val p: Playlist) {
 
     val xmltvUrl: String get() = "$base/xmltv.php?username=$user&password=$pass"
 
-    private fun liveUrl(id: String, ext: String) = "$base/live/${p.username}/${p.password}/$id.$ext"
-    private fun movieUrl(id: String, ext: String) = "$base/movie/${p.username}/${p.password}/$id.$ext"
-    private fun episodeUrl(id: String, ext: String) = "$base/series/${p.username}/${p.password}/$id.$ext"
+    private fun liveUrl(id: String, ext: String) = "$base/live/${encPath(p.username)}/${encPath(p.password)}/$id.$ext"
+    private fun movieUrl(id: String, ext: String) = "$base/movie/${encPath(p.username)}/${encPath(p.password)}/$id.$ext"
+    private fun episodeUrl(id: String, ext: String) = "$base/series/${encPath(p.username)}/${encPath(p.password)}/$id.$ext"
 
     /** Signs in; returns the server's time zone if it reports one. */
     suspend fun authenticate(): String? {
@@ -166,7 +169,7 @@ class XtreamApi(private val p: Playlist) {
     fun timeshiftUrl(streamId: String, startMs: Long, minutes: Long, timeZone: String?): String {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US)
         timeZone?.let { fmt.timeZone = java.util.TimeZone.getTimeZone(it) }
-        return "$base/timeshift/${p.username}/${p.password}/$minutes/${fmt.format(java.util.Date(startMs))}/$streamId.ts"
+        return "$base/timeshift/${encPath(p.username)}/${encPath(p.password)}/$minutes/${fmt.format(java.util.Date(startMs))}/$streamId.ts"
     }
 
     /** Full guide for one channel, including past shows (for catch-up). */

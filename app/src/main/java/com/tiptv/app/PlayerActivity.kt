@@ -257,7 +257,10 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         live = intent.getBooleanExtra(EXTRA_LIVE, false)
-        if ((live && Playback.channels.isEmpty()) || (!live && Playback.queue.isEmpty())) {
+        // Recreated after Android closed the app in the background: bring back what was playing.
+        if (!live && Playback.queue.isEmpty()) Playback.restoreVod()
+        val restoreLive = live && Playback.channels.isEmpty()
+        if ((restoreLive && !Playback.hasSavedLive()) || (!live && Playback.queue.isEmpty())) {
             finish()
             return
         }
@@ -265,7 +268,22 @@ class PlayerActivity : ComponentActivity() {
         buildUi()
         buildPlayer()
 
-        if (live) {
+        if (restoreLive) {
+            // Channels come from the library, which has to load again first.
+            status(LOADING)
+            scope.launch {
+                if (Repo.state is com.tiptv.app.data.LoadState.Idle) Repo.reload()
+                val lib = withTimeoutOrNull(90_000) {
+                    while (Repo.library == null && Repo.state !is com.tiptv.app.data.LoadState.Failed) kotlinx.coroutines.delay(250)
+                    Repo.library
+                }
+                if (lib == null || !Playback.restoreLive(lib)) {
+                    finish()
+                    return@launch
+                }
+                playChannel(Playback.channelIndex)
+            }
+        } else if (live) {
             val pending = Playback.pendingCatchup
             Playback.pendingCatchup = null
             if (pending != null) playCatchup(Playback.channelIndex, pending) else playChannel(Playback.channelIndex)

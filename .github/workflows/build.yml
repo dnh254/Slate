@@ -11,8 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,43 +23,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # Signing: updates only install over an existing copy when every build uses the same key.
-      # Best: add repository secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
-      # Without them, a key is generated once and kept in the Actions cache.
+      # Signing: every build must use the same key, or the app can't update over itself.
+      # The key lives in the KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD secrets;
+      # if they're missing the build fails instead of shipping an APK signed with another key.
       - name: Signing key from secrets
-        if: ${{ env.HAS_KEYSTORE == 'true' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Signing secrets are missing (KEYSTORE_BASE64 etc.). Refusing to build an un-upgradable APK."
+            exit 1
+          fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           {
             echo "TIPTV_KEYSTORE=$RUNNER_TEMP/release.jks"
             echo "TIPTV_KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}"
             echo "TIPTV_KEY_ALIAS=${{ secrets.KEY_ALIAS }}"
             echo "TIPTV_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}"
-          } >> "$GITHUB_ENV"
-
-      - name: Restore cached signing key
-        if: ${{ env.HAS_KEYSTORE != 'true' }}
-        uses: actions/cache@v4
-        with:
-          path: .signing/fallback.jks
-          key: tiptv-fallback-keystore-v1
-
-      - name: Fallback signing key
-        if: ${{ env.HAS_KEYSTORE != 'true' }}
-        run: |
-          if [ ! -f .signing/fallback.jks ]; then
-            mkdir -p .signing
-            keytool -genkeypair -v -keystore .signing/fallback.jks -alias tiptv \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass tiptvpass -keypass tiptvpass -dname "CN=Slate"
-          fi
-          {
-            echo "TIPTV_KEYSTORE=$PWD/.signing/fallback.jks"
-            echo "TIPTV_KEYSTORE_PASSWORD=tiptvpass"
-            echo "TIPTV_KEY_ALIAS=tiptv"
-            echo "TIPTV_KEY_PASSWORD=tiptvpass"
           } >> "$GITHUB_ENV"
 
       - name: Build release APK

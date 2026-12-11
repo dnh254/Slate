@@ -140,11 +140,9 @@ object CloudSync {
         val docId = Cloud.sha256Hex("tiptv-pair:$code")
         val payload = JSONObject().put("g", gid).put("k", Cloud.b64(key)).toString()
         val expires = System.currentTimeMillis() + PAIR_MINUTES * 60_000L
-        Cloud.write("pairing/$docId", Cloud.keyFromCode(code, docId), payload, expires, ifVersion = "")
-        scope.launch {
-            delay(PAIR_MINUTES * 60_000L)
-            Cloud.delete("pairing/$docId")
-        }
+        // Expiry is enforced by readers (see join) and by Firestore's TTL on "expireAt" -- not by a timer
+        // in this app, which wouldn't survive the app closing.
+        Cloud.write("pairing/$docId", Cloud.keyFromCode(code, docId), payload, expires, ifVersion = "", expireAt = expires)
         return code.chunked(4).joinToString("-")
     }
 
@@ -250,8 +248,11 @@ object CloudSync {
             val remote = Cloud.read(path, key)
             val localArr = JSONArray(store.getString("watch", "[]") ?: "[]")
             val remoteArr = remote?.let { runCatching { JSONArray(it.text) }.getOrNull() } ?: JSONArray()
-            val local = byKey(localArr)
-            val theirs = byKey(remoteArr)
+            // Files on a plugged-in drive only exist on this device: keep their progress out of sync.
+            val localAll = byKey(localArr)
+            val deviceOnly = localAll.filterKeys { isDeviceOnly(it) }
+            val local = localAll.filterKeys { !isDeviceOnly(it) }
+            val theirs = byKey(remoteArr).filterKeys { !isDeviceOnly(it) }
             val merged = HashMap(local)
             for ((k, e) in theirs) {
                 val mine = merged[k]
@@ -272,7 +273,11 @@ object CloudSync {
             if (localChanged) {
                 applying = true
                 try {
-                    store.edit().putString("watch", out.toString()).commit()
+                    val withDevice = JSONArray().apply {
+                        kept.forEach { put(it) }
+                        deviceOnly.values.forEach { put(it) }
+                    }
+                    store.edit().putString("watch", withDevice.toString()).commit()
                 } finally {
                     applying = false
                 }
@@ -281,6 +286,9 @@ object CloudSync {
         }
         return false
     }
+
+    /** Watch keys for videos on a local drive ("pid|KIND|local:…"). */
+    private fun isDeviceOnly(key: String) = Store.idOf(key).startsWith("local")
 
     private fun byKey(a: JSONArray): Map<String, JSONObject> {
         val m = HashMap<String, JSONObject>()
