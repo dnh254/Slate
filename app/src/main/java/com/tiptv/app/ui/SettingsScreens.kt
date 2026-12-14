@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,9 +119,9 @@ fun SettingsScreen(nav: Nav) {
         }
         item {
             SettingBlock("User agent", "Some providers only accept particular players. Leave as is unless told otherwise.") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                FieldRow(field = {
                     Field("User agent", ua, { ua = it }, Modifier.widthIn(max = 460.dp))
-                    Spacer(Modifier.width(12.dp))
+                }) {
                     PillButton("Save", { Store.updateUserAgent(ua) }, icon = Icons.Rounded.Check)
                 }
             }
@@ -207,8 +208,9 @@ private fun TmdbAddon() {
             "Get a free API key at themoviedb.org → Settings → API, then enter it here.",
     ) {
         AddonStatus(Store.tmdbKey.isNotBlank())
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FieldRow(field = {
             Field("TMDB API key or read access token", key, { key = it }, Modifier.widthIn(max = 460.dp))
+        }) {
             PillButton(if (busy) "Checking…" else "Save", {
                 if (busy) return@PillButton
                 if (key.isBlank()) {
@@ -284,8 +286,9 @@ private fun SubtitleSettings() {
             Chip("Off", !Store.subtitlesOn, onClick = { Store.updateSubtitles(on = false) })
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FieldRow(field = {
             Field("Language code (en, fr, es, ar, sw…)", lang, { lang = it.take(3) }, Modifier.widthIn(max = 340.dp))
+        }) {
             PillButton("Save", { Store.updateSubtitles(lang = lang) }, icon = Icons.Rounded.Check)
             Text(Locale(Store.subLang).getDisplayLanguage(Locale.getDefault()), color = Palette.Muted)
         }
@@ -783,8 +786,9 @@ private fun CloudSyncSettings() {
             }
             // Changing the password keeps everything: the data belongs to the account, not the password.
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FieldRow(field = {
                 Field("New password (8+ characters)", password, { password = it }, Modifier.widthIn(max = 300.dp), password = true)
+            }) {
                 PillButton("Change password", {
                     run {
                         CloudSync.changePassword(password)
@@ -857,8 +861,9 @@ private fun CloudSyncSettings() {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FieldRow(field = {
                 Field("Pairing code", code, { code = it.take(9) }, Modifier.widthIn(max = 240.dp))
+            }) {
                 PillButton(if (working) "Joining…" else "Join", {
                     run {
                         CloudSync.join(code)
@@ -1037,8 +1042,9 @@ private fun ImdbAddon() {
             "and remembered). Works best with the TMDB add-on on, which matches titles exactly.",
     ) {
         AddonStatus(Store.omdbKey.isNotBlank())
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FieldRow(field = {
             Field("OMDb API key", key, { key = it }, Modifier.widthIn(max = 420.dp))
+        }) {
             PillButton(if (busy) "Checking…" else "Save", {
                 if (busy) return@PillButton
                 if (key.isBlank()) {
@@ -1119,6 +1125,30 @@ private fun TvdbAddon() {
         message?.let { (text, ok) ->
             Spacer(Modifier.height(8.dp))
             Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/**
+ * A text field with its buttons: side by side on a TV; on a phone the buttons go underneath the
+ * field so they're never pushed off the screen.
+ */
+@Composable
+private fun FieldRow(field: @Composable () -> Unit, buttons: @Composable RowScope.() -> Unit) {
+    if (MobileApp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            field()
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = buttons,
+            )
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            field()
+            buttons()
         }
     }
 }
