@@ -61,6 +61,23 @@ Phones and tablets (Android 8 or newer) have their own app, **Slate Mobile**. Op
 - In the player, tap the video to show the controls. Extra buttons appear with them: **Guide**, **▲ Channel**, **▼ Channel** on live TV, and **Subtitles** in movies and episodes.
 - It's a separate app from the TV version. Pair it with the TV under **Settings → Sync devices** to share sources, keys, favorites and progress.
 
+## Windows (PC and laptop)
+
+**Slate for Windows** runs on Windows 10 and 11. Download and open:
+
+```
+https://github.com/dnh254/Slate/releases/download/latest/Slate-Windows.msi
+```
+
+- It installs for your user account only, so no admin rights are needed, and adds Slate to the Start menu and desktop. The installer isn't code-signed, so if Windows says *Windows protected your PC*, choose **More info → Run anyway**.
+- Sign in with your Slate account: sources, My List, settings and watch progress are shared with your TV and phone.
+- It plays through VLC's engine, which comes inside the installer, so nothing else is needed. In the player: **Space** play/pause, **← →** 10 s back/forward, **↑ ↓** volume (on live TV: change channel), **F** or double-click for full screen, **M** mute, **Esc** leave full screen, then the player.
+- **Settings → Your videos** adds a folder or drive on the PC to Movies and Series.
+- It updates itself: a card appears when a new version is out.
+- The TV Guide grid and subtitle downloads/auto-sync are only on the TV and phone apps for now.
+
+The Windows app lives in `desktop/` (Compose for Desktop) and compiles the Android app's data layer (`app/src/main/java/com/tiptv/app/data`) directly.
+
 ## Your own videos (USB SSD / flash drive)
 
 Plug a drive into the TV, then in **Settings → Your drive** choose **Allow access to videos** (once). The drive's videos then appear as their own category at the top of **Movies** and **Series**, alongside your normal source. They appear when the drive is plugged in and disappear when it's removed.

@@ -26,6 +26,17 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Dimension
 
+/** Windows 10/11: a dark title bar to match Slate's black (DWMWA_USE_IMMERSIVE_DARK_MODE). */
+private fun darkTitleBar(window: java.awt.Window) {
+    runCatching {
+        val hwnd = com.sun.jna.platform.win32.WinDef.HWND(com.sun.jna.Native.getComponentPointer(window))
+        val set = com.sun.jna.NativeLibrary.getInstance("dwmapi").getFunction("DwmSetWindowAttribute")
+        val on = com.sun.jna.ptr.IntByReference(1)
+        // 20 on current Windows; 19 on early Windows 10 builds.
+        if (set.invokeInt(arrayOf(hwnd, 20, on, 4)) != 0) set.invokeInt(arrayOf(hwnd, 19, on, 4))
+    }
+}
+
 fun main() {
     val ctx = Context()
     Store.init(ctx)
@@ -58,6 +69,7 @@ fun main() {
         ) {
             LaunchedEffect(Unit) {
                 this@Window.window.minimumSize = Dimension(1024, 640)
+                darkTitleBar(this@Window.window)
                 CloudSync.onForeground()
             }
             SlateTheme {
