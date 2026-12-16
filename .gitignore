@@ -8,3 +8,6 @@ local.properties
 *.jks
 *.keystore
 *.apk
+desktop/build/
+desktop/appResources/windows/vlc/
+*.msi

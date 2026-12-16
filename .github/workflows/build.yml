@@ -95,3 +95,59 @@ jobs:
           name: lint-report
           path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore
+
+  # Slate for Windows: builds Slate-Windows.msi (Compose for Desktop + bundled VLC) and adds it to the
+  # same release. Runs after the Android build, so a problem here never holds up the TV/phone apps.
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Bundle VLC (video engine)
+        shell: pwsh
+        run: |
+          $v = "3.0.21"
+          Invoke-WebRequest "https://download.videolan.org/pub/videolan/vlc/$v/win64/vlc-$v-win64.zip" -OutFile vlc.zip
+          Expand-Archive vlc.zip -DestinationPath vlctmp
+          $src = "vlctmp/vlc-$v"
+          $dst = "desktop/appResources/windows/vlc"
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item "$src/libvlc.dll", "$src/libvlccore.dll" $dst
+          Copy-Item "$src/plugins" "$dst/plugins" -Recurse
+          # Not needed for playback inside Slate (VLC's own windows, scripting, visualisations).
+          foreach ($d in "gui", "lua", "visualization", "video_splitter") { Remove-Item "$dst/plugins/$d" -Recurse -Force -ErrorAction SilentlyContinue }
+          Get-ChildItem $dst | Format-Table Name, Length
+
+      - name: Build Windows installer
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: gradle :desktop:packageMsi -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} --stacktrace
+
+      - name: Rename installer
+        shell: pwsh
+        run: Copy-Item (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName Slate-Windows.msi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Slate-Windows-1.0.${{ github.run_number }}
+          path: Slate-Windows.msi
+
+      # Same release as the APKs, plus the fixed .../releases/download/latest/Slate-Windows.msi link.
+      - name: Add to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release upload v1.0.${{ github.run_number }} Slate-Windows.msi --clobber
+          gh release upload latest Slate-Windows.msi --clobber

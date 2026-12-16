@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Slate"
 include(":app")
+// Slate for Windows (Compose for Desktop); shares the data layer with the Android app.
+include(":desktop")
