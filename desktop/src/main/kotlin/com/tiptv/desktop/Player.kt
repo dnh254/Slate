@@ -305,7 +305,7 @@ private class Session(val request: PlayRequest) {
         seekBy((fraction * length).toLong() - time)
     }
 
-    fun setVolume(v: Int) {
+    fun changeVolume(v: Int) {
         volume = v.coerceIn(0, 150)
         muted = false
         player?.let { mp -> Thread { mp.audio().setVolume(volume); mp.audio().isMute = false }.start() }
@@ -419,8 +419,8 @@ fun PlayerScreen(request: PlayRequest, window: WindowState) {
             Key.Spacebar, Key.K, Key.MediaPlayPause -> s.togglePlay()
             Key.DirectionLeft -> if (s.live) s.previousChannel() else s.seekBy(-10_000)
             Key.DirectionRight -> if (s.live) s.next() else s.seekBy(10_000)
-            Key.DirectionUp -> if (s.live) s.previousChannel() else s.setVolume(s.volume + 10)
-            Key.DirectionDown -> if (s.live) s.next() else s.setVolume(s.volume - 10)
+            Key.DirectionUp -> if (s.live) s.previousChannel() else s.changeVolume(s.volume + 10)
+            Key.DirectionDown -> if (s.live) s.next() else s.changeVolume(s.volume - 10)
             Key.PageUp -> s.previousChannel()
             Key.PageDown, Key.N -> if (s.hasNext) s.next()
             Key.F, Key.Enter -> toggleFullscreen()
@@ -535,7 +535,7 @@ private fun Controls(s: Session, fullscreen: Boolean, toggleFullscreen: () -> Un
                 IconButtonGlass(if (s.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute", { s.toggleMute() })
                 Slider(
                     value = s.volume / 150f,
-                    onValueChange = { s.setVolume((it * 150).toInt()) },
+                    onValueChange = { s.changeVolume((it * 150).toInt()) },
                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)),
                     modifier = Modifier.widthIn(max = 140.dp).width(140.dp),
                 )
