@@ -93,6 +93,7 @@ sealed interface Route {
     data object MoviesTab : Route
     data object SeriesTab : Route
     data object Favorites : Route
+    data object DriveTab : Route
     data object Settings : Route
     data object AddPlaylist : Route
     data class EditPlaylist(val playlist: Playlist) : Route
@@ -186,6 +187,9 @@ fun MainShell() {
     val nav = remember { Nav() }
     val current = nav.current
     BackHandler(enabled = nav.stack.size > 1 || current != Route.Home) { nav.back() }
+    // Drive unplugged while its tab is open: back to Home.
+    val driveOn = Repo.driveLabel != null
+    LaunchedEffect(driveOn) { if (!driveOn && nav.stack.first() == Route.DriveTab) nav.root(Route.Home) }
 
     // Pressing ▲ twice quickly jumps straight to the top bar from anywhere on the screen.
     val barFocus = remember { FocusRequester() }
@@ -346,6 +350,7 @@ private fun RouteContent(route: Route, nav: Nav) {
         Route.MoviesTab -> MoviesScreen(nav)
         Route.SeriesTab -> SeriesScreen(nav)
         Route.Favorites -> FavoritesScreen(nav)
+        Route.DriveTab -> DriveScreen(nav)
         Route.Settings -> SettingsScreen(nav)
         Route.AddPlaylist -> PlaylistEditor(null, onDone = { nav.back() }, onCancel = { nav.back() })
         is Route.EditPlaylist -> PlaylistEditor(route.playlist, onDone = { nav.back() }, onCancel = { nav.back() })
@@ -371,6 +376,9 @@ private val tabs = listOf(
 /** Top navigation: wordmark, a glass pill of sections in the middle, search and settings on the right. */
 @Composable
 private fun TopBar(selected: Route, focus: FocusRequester, onSelect: (Route) -> Unit) {
+    // The plugged-in drive gets its own tab, only while it's connected.
+    val drive = Repo.driveLabel
+    val tabs = if (drive != null) tabs + TabItem(Route.DriveTab, drive.take(18)) else tabs
     val inTabs = tabs.any { it.route == selected }
     Box(Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 28.dp)) {
         Wordmark(22.sp, Modifier.align(Alignment.CenterStart))

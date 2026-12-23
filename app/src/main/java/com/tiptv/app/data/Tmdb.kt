@@ -49,7 +49,9 @@ object Tmdb {
     }
 
     private val language: String
-        get() = Locale.getDefault().let { if (it.country.isNullOrBlank()) it.language else "${it.language}-${it.country}" }
+        // Language only ("en" -> en-US): TMDB has few regional variants (e.g. en-KE), and asking for one
+        // can come back without descriptions.
+        get() = Locale.getDefault().language.ifBlank { "en" }.let { if (it == "en") "en-US" else it }
 
     private suspend fun get(path: String, params: String = "", key: String = Store.tmdbKey): JSONObject {
         val k = key.trim()

@@ -19,9 +19,16 @@ import java.util.concurrent.ConcurrentHashMap
 object Imdb {
     private const val API = "https://www.omdbapi.com/"
     private lateinit var prefs: SharedPreferences
-    private val cache = ConcurrentHashMap<String, String>() // key -> "7.8", or "" for "no rating"
+    /**
+     * key -> "7.8" (a rating), or "!<time>|t" / "!<time>|n" for "no rating found" at that time,
+     * matched through TMDB (t) or by name (n). Misses are retried later (see [fresh]).
+     */
+    private val cache = ConcurrentHashMap<String, String>()
     private val gate = Semaphore(3)
-    @Volatile private var limited = false
+    /** OMDb's daily quota was used up: pause lookups until this time. */
+    @Volatile private var pausedUntil = 0L
+
+    private const val DAY = 86_400_000L
 
     val enabled: Boolean get() = Store.omdbKey.isNotBlank()
 
@@ -35,38 +42,61 @@ object Imdb {
         return (if (tv) "t|" else "m|") + clean.name.lowercase() + "|" + (year?.take(4) ?: clean.year ?: "")
     }
 
+    /**
+     * A cached value that's still good: the rating, "" for a recent miss, or null to look it up
+     * again. Misses expire (a week via TMDB, two days by name), a name-only miss is retried as soon
+     * as TMDB is on, and old-style misses ("") from earlier versions are retried once.
+     */
+    private fun fresh(v: String?): String? {
+        if (v == null || v.isEmpty()) return null
+        if (!v.startsWith("!")) return v
+        val at = v.substring(1).substringBefore('|').toLongOrNull() ?: return null
+        val viaTmdb = v.endsWith("|t")
+        if (!viaTmdb && Tmdb.enabled) return null
+        return if (System.currentTimeMillis() - at < (if (viaTmdb) 7 else 2) * DAY) "" else null
+    }
+
     /** Rating already known on this device (no network). */
     fun cached(title: String, year: String?, tv: Boolean): String? =
-        if (!enabled) null else cache[key(title, year, tv)]?.ifEmpty { null }
+        if (!enabled) null else fresh(cache[key(title, year, tv)])?.ifEmpty { null }
 
     /** IMDb rating ("7.8") for a title, or null when unknown / the add-on is off. Never throws. */
     suspend fun rating(title: String, year: String?, tv: Boolean): String? {
-        if (!enabled || limited) return null
+        if (!enabled || System.currentTimeMillis() < pausedUntil) return null
         val k = key(title, year, tv)
-        cache[k]?.let { return it.ifEmpty { null } }
+        fresh(cache[k])?.let { return it.ifEmpty { null } }
         return gate.withPermit {
-            cache[k]?.let { return@withPermit it.ifEmpty { null } }
-            val r = runCatching { lookup(title, year, tv) }.getOrElse { return@withPermit null } // not cached: retry later
-            cache[k] = r.orEmpty()
-            prefs.edit().putString(k, r.orEmpty()).apply()
+            fresh(cache[k])?.let { return@withPermit it.ifEmpty { null } }
+            val (r, viaTmdb) = runCatching { lookup(title, year, tv) }.getOrElse { return@withPermit null } // not cached: retry later
+            val v = r ?: "!${System.currentTimeMillis()}|${if (viaTmdb) "t" else "n"}"
+            cache[k] = v
+            prefs.edit().putString(k, v).apply()
             r
         }
     }
 
-    private suspend fun lookup(title: String, year: String?, tv: Boolean): String? {
+    /** The rating (or null if OMDb has none) and whether the title was matched exactly through TMDB. */
+    private suspend fun lookup(title: String, year: String?, tv: Boolean): Pair<String?, Boolean> {
         val clean = Tmdb.cleanTitle(title)
         val y = year?.take(4)?.takeIf { it.length == 4 } ?: clean.year
         val imdbId = if (Tmdb.enabled) Tmdb.find(title, tv, y)?.let { Tmdb.imdbId(it) } else null
-        val q = if (imdbId != null) "i=$imdbId" else buildString {
+        if (imdbId != null) return query("i=$imdbId") to true
+        fun byName(withYear: Boolean) = buildString {
             append("t=").append(URLEncoder.encode(clean.name, "UTF-8"))
             append("&type=").append(if (tv) "series" else "movie")
-            if (y != null) append("&y=").append(y)
+            if (withYear && y != null) append("&y=").append(y)
         }
+        // Providers' years are often a year off from IMDb's: try without the year too.
+        val r = query(byName(true)) ?: if (y != null) query(byName(false)) else null
+        return r to false
+    }
+
+    private suspend fun query(q: String): String? {
         val o = get("$API?apikey=${URLEncoder.encode(Store.omdbKey.trim(), "UTF-8")}&$q")
         if (o.optString("Response") != "True") {
             val err = o.optString("Error")
             if (err.contains("limit", ignoreCase = true)) {
-                limited = true // daily quota used up: stop until the app restarts
+                pausedUntil = System.currentTimeMillis() + 60 * 60_000L // daily quota used up: try again in an hour
                 throw IOException(err)
             }
             if (err.contains("API key", ignoreCase = true)) throw IOException(err)
@@ -83,12 +113,12 @@ object Imdb {
     suspend fun verify(key: String) {
         val o = get("$API?apikey=${URLEncoder.encode(key.trim(), "UTF-8")}&i=tt0111161")
         if (o.optString("Response") != "True") throw IOException(o.optString("Error").ifBlank { "Key not accepted" })
-        limited = false
+        pausedUntil = 0L
     }
 
     fun clearCache() {
         cache.clear()
         prefs.edit().clear().apply()
-        limited = false
+        pausedUntil = 0L
     }
 }

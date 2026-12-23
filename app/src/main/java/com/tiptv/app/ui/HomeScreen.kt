@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tiptv.app.Playback
 import com.tiptv.app.data.Channel
+import com.tiptv.app.data.isDriveCategory
 import com.tiptv.app.data.MediaKind
 import com.tiptv.app.data.Movie
 import com.tiptv.app.data.Repo
@@ -81,10 +82,10 @@ fun HomeScreen(nav: Nav) {
     val favChannels = remember(lib, favs) { lib.channels.filter { Store.isFavorite(MediaKind.LIVE, it.id) } }
     val recentChannels = remember(lib, recent) { Store.recentIds().mapNotNull { lib.channelMap[it] } }
     val topMovieCats = remember(lib) {
-        lib.movieCategories.filter { (lib.moviesByCategory[it.id]?.size ?: 0) >= 4 }.take(4)
+        lib.movieCategories.filter { !isDriveCategory(it.id) && (lib.moviesByCategory[it.id]?.size ?: 0) >= 4 }.take(4)
     }
     val topSeriesCats = remember(lib) {
-        lib.seriesCategories.filter { (lib.seriesByCategory[it.id]?.size ?: 0) >= 4 }.take(3)
+        lib.seriesCategories.filter { !isDriveCategory(it.id) && (lib.seriesByCategory[it.id]?.size ?: 0) >= 4 }.take(3)
     }
     val now by rememberNow()
 

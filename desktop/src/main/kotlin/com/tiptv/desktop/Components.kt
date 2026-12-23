@@ -128,6 +128,7 @@ fun Img(
     contentScale: ContentScale = ContentScale.Crop,
     background: Color = Palette.Card,
     alignment: Alignment = Alignment.Center,
+    onError: (() -> Unit)? = null,
 ) {
     var loaded by remember(url) { mutableStateOf(false) }
     Box(modifier.background(background), contentAlignment = Alignment.Center) {
@@ -142,6 +143,7 @@ fun Img(
                 contentScale = contentScale,
                 alignment = alignment,
                 onSuccess = { loaded = true },
+                onError = { onError?.invoke() },
             )
         }
     }
@@ -265,7 +267,10 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
 fun imdbRating(title: String, year: String?, tv: Boolean): String? {
     if (!Imdb.enabled) return null
     val r by produceState(Imdb.cached(title, year, tv), title, year, tv) {
-        if (value == null) value = runCatching { Imdb.rating(title, year, tv) }.getOrNull()
+        if (value == null) {
+            delay(400) // only for cards that stay on screen a moment
+            value = runCatching { Imdb.rating(title, year, tv) }.getOrNull()
+        }
     }
     return r
 }
@@ -278,6 +283,7 @@ fun posterMeta(year: String?, rating: String?): String? =
 fun fallbackArt(image: String?, title: String, tv: Boolean?): String? {
     if (!image.isNullOrBlank() || (!Tmdb.enabled && !Tvdb.enabled)) return image
     val found by produceState<String?>(null, title, tv) {
+        delay(250) // skip cards that are only scrolled past
         value = runCatching {
             (if (Tmdb.enabled) Tmdb.posterFor(title, tv) else null)
                 ?: if (Tvdb.enabled) Tvdb.find(title, tv ?: false)?.poster else null
@@ -296,10 +302,12 @@ fun PosterCard(
     subtitle: String? = null,
     tv: Boolean? = null,
 ) {
-    val art = fallbackArt(image, title, tv)
+    // A provider poster that doesn't load falls back to TMDB / TheTVDB artwork.
+    var failed by remember(image) { mutableStateOf(false) }
+    val art = fallbackArt(if (failed) null else image, title, tv)
     Column(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()) {
         HoverCard(onClick = onClick, modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            Img(art, title, Modifier.fillMaxSize())
+            Img(art, title, Modifier.fillMaxSize(), onError = { if (art == image) failed = true })
         }
         Spacer(Modifier.height(8.dp))
         Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

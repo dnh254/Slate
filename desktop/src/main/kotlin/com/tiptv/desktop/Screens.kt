@@ -57,6 +57,9 @@ import com.tiptv.app.data.Repo
 import com.tiptv.app.data.Series
 import com.tiptv.app.data.Store
 import com.tiptv.app.data.Trending
+import com.tiptv.app.data.DRIVE_MOVIES
+import com.tiptv.app.data.DRIVE_SERIES
+import com.tiptv.app.data.isDriveCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -84,8 +87,8 @@ fun HomeScreen(nav: Nav) {
     val continueItems = remember(watch, lib) { Store.continueWatching().take(20) }
     val favChannels = remember(lib, favs) { lib.channels.filter { Store.isFavorite(MediaKind.LIVE, it.id) } }
     val recentChannels = remember(lib, recent) { Store.recentIds().mapNotNull { lib.channelMap[it] } }
-    val movieCats = remember(lib) { lib.movieCategories.filter { (lib.moviesByCategory[it.id]?.size ?: 0) >= 4 }.take(4) }
-    val seriesCats = remember(lib) { lib.seriesCategories.filter { (lib.seriesByCategory[it.id]?.size ?: 0) >= 4 }.take(3) }
+    val movieCats = remember(lib) { lib.movieCategories.filter { !isDriveCategory(it.id) && (lib.moviesByCategory[it.id]?.size ?: 0) >= 4 }.take(4) }
+    val seriesCats = remember(lib) { lib.seriesCategories.filter { !isDriveCategory(it.id) && (lib.seriesByCategory[it.id]?.size ?: 0) >= 4 }.take(3) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
@@ -196,10 +199,10 @@ fun MoviesScreen(nav: Nav) {
     val lib = Repo.library ?: return
     val st = nav.state("movies") { BrowseState() }
     val favs = Store.favorites
-    val cats = remember(lib) { listOf(Category(CAT_ALL, "All movies"), Category(CAT_FAV, "My List")) + lib.movieCategories }
+    val cats = remember(lib) { listOf(Category(CAT_ALL, "All movies"), Category(CAT_FAV, "My List")) + lib.movieCategories.filterNot { isDriveCategory(it.id) } }
     val items = remember(lib, st.category, favs) {
         when (st.category) {
-            CAT_ALL -> lib.latestMovies
+            CAT_ALL -> lib.latestMovies.filterNot { isDriveCategory(it.categoryId) }
             CAT_FAV -> lib.movies.filter { Store.isFavorite(MediaKind.MOVIE, it.id) }
             else -> lib.moviesByCategory[st.category].orEmpty()
         }
@@ -215,10 +218,10 @@ fun SeriesScreen(nav: Nav) {
     val lib = Repo.library ?: return
     val st = nav.state("series") { BrowseState() }
     val favs = Store.favorites
-    val cats = remember(lib) { listOf(Category(CAT_ALL, "All series"), Category(CAT_FAV, "My List")) + lib.seriesCategories }
+    val cats = remember(lib) { listOf(Category(CAT_ALL, "All series"), Category(CAT_FAV, "My List")) + lib.seriesCategories.filterNot { isDriveCategory(it.id) } }
     val items = remember(lib, st.category, favs) {
         when (st.category) {
-            CAT_ALL -> lib.latestSeries
+            CAT_ALL -> lib.latestSeries.filterNot { isDriveCategory(it.categoryId) }
             CAT_FAV -> lib.series.filter { Store.isFavorite(MediaKind.SERIES, it.id) }
             else -> lib.seriesByCategory[st.category].orEmpty()
         }
@@ -362,5 +365,36 @@ fun SearchScreen(nav: Nav) {
         item { RowSection("Channels", channels) { ch -> ChannelCard(ch, now) { Playback.playChannels(channels, channels.indexOf(ch)) } } }
         item { MovieRow("Movies", movies, nav) }
         item { SeriesRow("Series", series, nav) }
+    }
+}
+
+// ------------------------------------------------------------------ your drive
+
+/** The chosen folder / drive's own tab (only while it's connected). */
+@Composable
+fun DriveScreen(nav: Nav) {
+    val lib = Repo.library ?: return
+    val movies = remember(lib) { lib.moviesByCategory[DRIVE_MOVIES].orEmpty() }
+    val shows = remember(lib) { lib.seriesByCategory[DRIVE_SERIES].orEmpty() }
+    if (movies.isEmpty() && shows.isEmpty()) {
+        EmptyState("The drive isn't connected.")
+        return
+    }
+    val st = nav.state("drive") { BrowseState().apply { category = DRIVE_MOVIES } }
+    val cats = buildList {
+        if (movies.isNotEmpty()) add(Category(DRIVE_MOVIES, "Movies"))
+        if (shows.isNotEmpty()) add(Category(DRIVE_SERIES, "TV shows"))
+    }
+    val cat = if (cats.any { it.id == st.category }) st.category else cats.first().id
+    androidx.compose.runtime.SideEffect { if (st.category != cat) st.category = cat }
+    val showingMovies = cat == DRIVE_MOVIES
+    BrowseLayout(st, Repo.driveLabel ?: "Your drive", "${movies.size} movies · ${shows.size} shows", cats, if (showingMovies) movies.size else shows.size, "Nothing here.") { i ->
+        if (showingMovies) {
+            val m = movies[i]
+            PosterCard(m.name, m.poster, { nav.push(Route.MovieInfo(m)) }, width = null, subtitle = posterMeta(m.year, imdbRating(m.name, m.year, false)), tv = false)
+        } else {
+            val s = shows[i]
+            PosterCard(s.name, s.cover, { nav.push(Route.SeriesInfo(s)) }, width = null, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, true)), tv = true)
+        }
     }
 }

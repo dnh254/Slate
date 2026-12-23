@@ -99,7 +99,11 @@ fun posterMeta(year: String?, rating: String?): String? =
 fun imdbRating(title: String, year: String?, tv: Boolean): String? {
     if (!Imdb.enabled) return null
     val r by produceState(Imdb.cached(title, year, tv), title, year, tv) {
-        if (value == null) value = Imdb.rating(title, year, tv)
+        // Only for cards that stay on screen a moment (not every poster scrolled past): saves the daily quota.
+        if (value == null) {
+            kotlinx.coroutines.delay(400)
+            value = Imdb.rating(title, year, tv)
+        }
     }
     return r
 }

@@ -60,6 +60,7 @@ sealed interface Route {
     data object SeriesTab : Route
     data object Live : Route
     data object MyList : Route
+    data object Drive : Route
     data object Search : Route
     data object Settings : Route
     data object AddSource : Route
@@ -160,6 +161,20 @@ fun MainShell() {
     val nav = remember { Nav() }
     val current = nav.current
     BackKey.handler = { nav.back() }
+    val driveOn = Repo.driveLabel != null
+    LaunchedEffect(driveOn) { if (!driveOn && nav.stack.first() == Route.Drive) nav.root(Route.Home) }
+    // Notice the drive being plugged in or out (Windows has no event for a chosen folder appearing).
+    LaunchedEffect(Unit) {
+        var present = Store.driveRoot.isNotBlank() && java.io.File(Store.driveRoot).exists()
+        while (true) {
+            delay(5_000)
+            val now = Store.driveRoot.isNotBlank() && java.io.File(Store.driveRoot).exists()
+            if (now != present) {
+                present = now
+                Repo.refreshDrive()
+            }
+        }
+    }
     val frost = remember { HazeState() }
 
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
@@ -197,6 +212,7 @@ private fun RouteContent(route: Route, nav: Nav) {
         Route.SeriesTab -> SeriesScreen(nav)
         Route.Live -> LiveScreen(nav)
         Route.MyList -> MyListScreen(nav)
+        Route.Drive -> DriveScreen(nav)
         Route.Search -> SearchScreen(nav)
         Route.Settings -> SettingsScreen(nav)
         Route.AddSource -> SourceEditor(null, onDone = { nav.back() }, onCancel = { nav.back() })
@@ -223,7 +239,9 @@ private fun TopBar(nav: Nav) {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { t ->
+            // The chosen drive gets its own tab, only while it's connected.
+            val drive = Repo.driveLabel
+            (if (drive != null) tabs + Tab(Route.Drive, drive.take(18)) else tabs).forEach { t ->
                 val sel = t.route == root && nav.stack.size == 1
                 HoverCard(
                     onClick = { nav.root(t.route) },

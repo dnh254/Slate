@@ -960,8 +960,8 @@ private fun DriveSettings() {
     }
     SettingBlock(
         "Your drive",
-        "Plug an SSD or USB drive into the TV and its videos appear as their own category at the top of Movies and Series. " +
-            "Files named like \"Show Name S01E02\" go under Series; everything else under Movies.",
+        "Plug an SSD or USB drive into the TV and a tab with its name appears next to My List, holding its movies and shows. " +
+            "It disappears when the drive is unplugged. Files named like \"Show Name S01E02\" go under TV shows; everything else under Movies.",
     ) {
         if (!granted) {
             AddonStatus(false)
@@ -970,7 +970,7 @@ private fun DriveSettings() {
         }
         AddonStatus(Store.driveInLibrary)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Show in Movies & Series", color = Palette.Muted, modifier = Modifier.width(190.dp))
+            Text("Show its tab", color = Palette.Muted, modifier = Modifier.width(190.dp))
             Chip("On", Store.driveInLibrary, onClick = {
                 Store.updateDrive(show = true)
                 Repo.refreshDrive()

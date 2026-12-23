@@ -265,7 +265,7 @@ private fun AccountBlock() {
 private fun DriveBlock() {
     Block(
         "Your videos (folder or drive)",
-        "Shows videos from a folder or drive on this PC as their own category at the top of Movies and Series. Name files like \"Movie Title (2019).mkv\" and \"Show Name S01E02.mkv\".",
+        "Videos from a folder or drive get their own tab next to My List. On a USB drive, the tab appears when it's plugged in and disappears when it's removed. Name files like \"Movie Title (2019).mkv\" and \"Show Name S01E02.mkv\".",
         status = Store.driveInLibrary && Store.driveRoot.isNotBlank(),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

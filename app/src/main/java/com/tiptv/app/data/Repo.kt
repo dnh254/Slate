@@ -30,6 +30,13 @@ object Repo {
     var state by mutableStateOf<LoadState>(LoadState.Idle); private set
     var epg by mutableStateOf<Map<String, List<Program>>>(emptyMap()); private set
     var epgStatus by mutableStateOf(""); private set
+
+    /** Name of the plugged-in drive while its videos are loaded (it gets its own tab), else null. */
+    val driveLabel: String?
+        get() = library?.let { l ->
+            l.movieCategories.firstOrNull { it.id == DRIVE_MOVIES }?.name
+                ?: l.seriesCategories.firstOrNull { it.id == DRIVE_SERIES }?.name
+        }
     val shortEpg = mutableStateMapOf<String, List<Program>>()
 
     private var server: MediaServerApi? = null

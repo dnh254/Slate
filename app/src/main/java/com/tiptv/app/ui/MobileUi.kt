@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -128,7 +129,11 @@ private val mobileTabs = listOf(
     MobileTab(Route.Favorites, "My List", Icons.Rounded.Bookmark),
 )
 
-private fun isTab(route: Route) = mobileTabs.any { it.route == route }
+private fun isTab(route: Route) = route == Route.DriveTab || mobileTabs.any { it.route == route }
+
+// The plugged-in drive gets its own tab in the dock, only while it's connected.
+private fun dockTabs(): List<MobileTab> =
+    if (Repo.driveLabel != null) mobileTabs + MobileTab(Route.DriveTab, "Drive", Icons.Rounded.Usb) else mobileTabs
 
 /** Onboarding → loading → the phone shell. */
 @Composable
@@ -139,6 +144,8 @@ private fun MobileShell() {
     val nav = remember { Nav() }
     val current = nav.current
     BackHandler(enabled = nav.stack.size > 1 || current != Route.Home) { nav.back() }
+    val driveOn = Repo.driveLabel != null
+    LaunchedEffect(driveOn) { if (!driveOn && nav.stack.first() == Route.DriveTab) nav.root(Route.Home) }
     val frost = remember { HazeState() }
 
     Column(Modifier.fillMaxSize().background(Palette.Bg)) {
@@ -198,6 +205,7 @@ private fun MobileRouteContent(route: Route, nav: Nav) {
         Route.MoviesTab -> MoviesScreen(nav)
         Route.SeriesTab -> SeriesScreen(nav)
         Route.Favorites -> FavoritesScreen(nav)
+        Route.DriveTab -> DriveScreen(nav)
         Route.Settings -> SettingsScreen(nav)
         Route.AddPlaylist -> PlaylistEditor(null, onDone = { nav.back() }, onCancel = { nav.back() })
         is Route.EditPlaylist -> PlaylistEditor(route.playlist, onDone = { nav.back() }, onCancel = { nav.back() })
@@ -242,7 +250,7 @@ private fun MobileTabBar(selected: Route, modifier: Modifier, onSelect: (Route) 
             .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        mobileTabs.forEach { t ->
+        dockTabs().forEach { t ->
             val sel = t.route == selected
             Column(
                 Modifier.weight(1f).fillMaxHeight()

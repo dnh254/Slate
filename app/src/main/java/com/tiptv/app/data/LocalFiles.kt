@@ -166,8 +166,8 @@ object LocalFiles {
 
 /** Puts the drive's movies and shows into [base] as their own category at the top of Movies and Series. */
 fun Library.withDrive(drive: Library, label: String): Library {
-    val movieCat = Category("local-drive-movies", label)
-    val seriesCat = Category("local-drive-series", label)
+    val movieCat = Category(DRIVE_MOVIES, label)
+    val seriesCat = Category(DRIVE_SERIES, label)
     val movies = drive.movies.map { it.copy(categoryId = movieCat.id) }
     val series = drive.series.map { it.copy(categoryId = seriesCat.id) }
     if (movies.isEmpty() && series.isEmpty()) return this

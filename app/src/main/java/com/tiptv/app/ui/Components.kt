@@ -341,6 +341,7 @@ fun rememberFallbackArt(image: String?, title: String, tv: Boolean? = null): Str
     if (!image.isNullOrBlank() || (!Tmdb.enabled && !com.tiptv.app.data.Tvdb.enabled)) return image
     // TMDB first, then TheTVDB.
     val found by produceState<String?>(null, title, tv) {
+        kotlinx.coroutines.delay(250) // skip cards that are only scrolled past
         value = (if (Tmdb.enabled) Tmdb.posterFor(title, tv) else null)
             ?: if (com.tiptv.app.data.Tvdb.enabled) com.tiptv.app.data.Tvdb.find(title, tv ?: false)?.poster else null
     }

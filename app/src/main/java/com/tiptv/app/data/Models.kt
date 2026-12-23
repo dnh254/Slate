@@ -183,3 +183,10 @@ data class ExternalSubtitle(val url: String, val language: String?, val label: S
 
 /** Playback state reported to Plex / Jellyfin. */
 enum class PlayState { STARTED, PLAYING, PAUSED, STOPPED, FINISHED }
+
+/** Categories holding a plugged-in drive's videos: shown in their own tab, not in Movies / Series. */
+const val DRIVE_MOVIES = "local-drive-movies"
+const val DRIVE_SERIES = "local-drive-series"
+
+/** True for a category that belongs to the plugged-in drive. */
+fun isDriveCategory(id: String) = id == DRIVE_MOVIES || id == DRIVE_SERIES

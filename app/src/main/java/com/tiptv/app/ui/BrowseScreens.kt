@@ -30,6 +30,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import com.tiptv.app.data.Category
+import com.tiptv.app.data.DRIVE_MOVIES
+import com.tiptv.app.data.DRIVE_SERIES
+import com.tiptv.app.data.isDriveCategory
 import com.tiptv.app.data.MediaKind
 import com.tiptv.app.data.Repo
 import com.tiptv.app.data.Store
@@ -49,11 +52,11 @@ fun MoviesScreen(nav: Nav) {
     val st = nav.state("movies") { BrowseState() }
     val favs = Store.favorites
     val cats = remember(lib) {
-        listOf(Category(CAT_ALL, "All movies"), Category(CAT_FAV, "Favorites")) + lib.movieCategories
+        listOf(Category(CAT_ALL, "All movies"), Category(CAT_FAV, "Favorites")) + lib.movieCategories.filterNot { isDriveCategory(it.id) }
     }
     val items = remember(lib, st.category, favs) {
         when (st.category) {
-            CAT_ALL -> lib.latestMovies
+            CAT_ALL -> lib.latestMovies.filterNot { isDriveCategory(it.categoryId) }
             CAT_FAV -> lib.movies.filter { Store.isFavorite(MediaKind.MOVIE, it.id) }
             else -> lib.moviesByCategory[st.category].orEmpty()
         }
@@ -89,11 +92,11 @@ fun SeriesScreen(nav: Nav) {
     val st = nav.state("series") { BrowseState() }
     val favs = Store.favorites
     val cats = remember(lib) {
-        listOf(Category(CAT_ALL, "All series"), Category(CAT_FAV, "Favorites")) + lib.seriesCategories
+        listOf(Category(CAT_ALL, "All series"), Category(CAT_FAV, "Favorites")) + lib.seriesCategories.filterNot { isDriveCategory(it.id) }
     }
     val items = remember(lib, st.category, favs) {
         when (st.category) {
-            CAT_ALL -> lib.latestSeries
+            CAT_ALL -> lib.latestSeries.filterNot { isDriveCategory(it.categoryId) }
             CAT_FAV -> lib.series.filter { Store.isFavorite(MediaKind.SERIES, it.id) }
             else -> lib.seriesByCategory[st.category].orEmpty()
         }
@@ -196,6 +199,60 @@ private fun BrowseLayout(
                     }
                 }
             }
+        }
+    }
+}
+
+/** The plugged-in drive's own tab: its movies and TV shows (only shown while it's connected). */
+@Composable
+fun DriveScreen(nav: Nav) {
+    val lib = Repo.library ?: return
+    val movies = remember(lib) { lib.moviesByCategory[DRIVE_MOVIES].orEmpty() }
+    val shows = remember(lib) { lib.seriesByCategory[DRIVE_SERIES].orEmpty() }
+    if (movies.isEmpty() && shows.isEmpty()) {
+        EmptyState("The drive isn't connected.")
+        return
+    }
+    val st = nav.state("drive") { BrowseState().apply { category = DRIVE_MOVIES } }
+    val cats = buildList {
+        if (movies.isNotEmpty()) add(Category(DRIVE_MOVIES, "Movies"))
+        if (shows.isNotEmpty()) add(Category(DRIVE_SERIES, "TV shows"))
+    }
+    val cat = if (cats.any { it.id == st.category }) st.category else cats.first().id
+    androidx.compose.runtime.SideEffect { if (st.category != cat) st.category = cat }
+    val showingMovies = cat == DRIVE_MOVIES
+    BrowseLayout(
+        st = st,
+        title = Repo.driveLabel ?: "Your drive",
+        subtitle = "${movies.size} movies · ${shows.size} shows",
+        categories = cats,
+        count = if (showingMovies) movies.size else shows.size,
+        emptyText = "Nothing here.",
+    ) { i, mod ->
+        if (showingMovies) {
+            val m = movies[i]
+            PosterCard(
+                m.name, m.poster,
+                onClick = {
+                    st.focusIndex = i
+                    nav.push(Route.MovieInfo(m))
+                },
+                modifier = mod, width = null,
+                subtitle = posterMeta(m.year, imdbRating(m.name, m.year, tv = false)).orEmpty(),
+                onFocused = { st.focusIndex = i }, tv = false,
+            )
+        } else {
+            val s = shows[i]
+            PosterCard(
+                s.name, s.cover,
+                onClick = {
+                    st.focusIndex = i
+                    nav.push(Route.SeriesInfo(s))
+                },
+                modifier = mod, width = null,
+                subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)).orEmpty(),
+                onFocused = { st.focusIndex = i }, tv = true,
+            )
         }
     }
 }
