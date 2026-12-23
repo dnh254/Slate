@@ -212,6 +212,7 @@ private fun MobileRouteContent(route: Route, nav: Nav) {
         is Route.MovieInfo -> MovieDetailScreen(route.movie, nav)
         is Route.SeriesInfo -> SeriesDetailScreen(route.series, nav)
         is Route.Subtitles -> SubtitleScreen(route.item, nav)
+        is Route.StremioInfo -> StremioDetailScreen(route.item, nav)
     }
 }
 

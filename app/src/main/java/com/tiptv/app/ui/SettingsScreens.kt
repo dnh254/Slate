@@ -134,6 +134,7 @@ fun SettingsScreen(nav: Nav) {
         item { ProgressSyncAddon() }
         item { SubtitleSettings() }
         item { OpenSubtitlesAddon() }
+        item { StremioAddonsBlock() }
 
         item { SettingsLabel("Devices") }
         item { CloudSyncSettings() }
@@ -1149,6 +1150,66 @@ private fun FieldRow(field: @Composable () -> Unit, buttons: @Composable RowScop
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             field()
             buttons()
+        }
+    }
+}
+
+/** Stremio add-ons: install by address, list, remove. Synced with the account. */
+@Composable
+private fun StremioAddonsBlock() {
+    var url by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val addons = com.tiptv.app.data.Stremio.addons
+    SettingBlock(
+        "Stremio add-ons",
+        "Add-ons add catalogs to Home, results to Search, and sources to play. Paste an add-on's address " +
+            "(the link ending in manifest.json). Add-ons that offer ordinary web links work; torrent and debrid add-ons aren't supported.",
+    ) {
+        AddonStatus(addons.isNotEmpty(), if (addons.isEmpty()) "OFF" else "${addons.size} INSTALLED")
+        addons.forEach { a ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        listOfNotNull(
+                            a.version?.let { "v$it" },
+                            "${a.catalogs.size} catalog${if (a.catalogs.size == 1) "" else "s"}",
+                            if (a.resources.containsKey("stream")) "sources" else null,
+                            if (a.searchCatalogs.isNotEmpty()) "search" else null,
+                        ).joinToString("  ·  "),
+                        color = Palette.Muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                ConfirmButton("Remove", { com.tiptv.app.data.Stremio.remove(a.url) })
+            }
+        }
+        FieldRow(field = {
+            Field("Add-on address (…/manifest.json)", url, { url = it.trim() }, Modifier.widthIn(max = 460.dp), keyboardType = KeyboardType.Uri)
+        }) {
+            PillButton(if (busy) "Installing…" else "Install", {
+                if (busy || url.isBlank()) return@PillButton
+                busy = true
+                scope.launch {
+                    try {
+                        val a = com.tiptv.app.data.Stremio.install(url)
+                        url = ""
+                        message = "Installed ${a.name}." to true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = (e.message ?: "Couldn't install") to false
+                    } finally {
+                        busy = false
+                    }
+                }
+            }, icon = Icons.Rounded.Add)
+        }
+        message?.let { (text, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = if (ok) Palette.Muted else Palette.Danger, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

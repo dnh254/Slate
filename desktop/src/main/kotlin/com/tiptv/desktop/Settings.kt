@@ -147,6 +147,7 @@ fun SettingsScreen(nav: Nav) {
         item { TvdbBlock() }
         item { ImdbBlock() }
         item { OpenSubtitlesBlock() }
+        item { StremioBlock() }
 
         item { Label("Playback") }
         item { PlaybackBlock() }
@@ -582,5 +583,47 @@ fun AccountScreen() {
             Spacer(Modifier.height(30.dp))
             PillButton("Continue without an account", { CloudSync.skipAccount() })
         }
+    }
+}
+
+@Composable
+private fun StremioBlock() {
+    var url by remember { mutableStateOf("") }
+    val (a, act) = rememberAction()
+    val addons = com.tiptv.app.data.Stremio.addons
+    Block(
+        "Stremio add-ons",
+        "Add-ons add catalogs to Home, results to Search, and sources to play. Paste an add-on's address (the link ending in manifest.json). " +
+            "Add-ons that offer ordinary web links work; torrent and debrid add-ons aren't supported.",
+        status = addons.isNotEmpty(),
+    ) {
+        addons.forEach { ad ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(ad.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        listOfNotNull(
+                            ad.version?.let { "v$it" },
+                            "${ad.catalogs.size} catalog${if (ad.catalogs.size == 1) "" else "s"}",
+                            if (ad.resources.containsKey("stream")) "sources" else null,
+                            if (ad.searchCatalogs.isNotEmpty()) "search" else null,
+                        ).joinToString("  ·  "),
+                        color = Palette.Muted, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                ConfirmButton("Remove", { com.tiptv.app.data.Stremio.remove(ad.url) }, icon = Icons.Rounded.Delete)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextInput("Add-on address (…/manifest.json)", url, { url = it.trim() }, Modifier.width(520.dp), keyboardType = KeyboardType.Uri)
+            PillButton(if (a.working) "Installing…" else "Install", {
+                act {
+                    val added = com.tiptv.app.data.Stremio.install(url)
+                    url = ""
+                    "Installed ${added.name}."
+                }
+            }, icon = Icons.Rounded.Add)
+        }
+        Message(a)
     }
 }

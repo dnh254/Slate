@@ -72,7 +72,7 @@ https://github.com/dnh254/Slate/releases/download/latest/Slate-Windows.msi
 - It installs for your user account only, so no admin rights are needed, and adds Slate to the Start menu and desktop. The installer isn't code-signed, so if Windows says *Windows protected your PC*, choose **More info → Run anyway**.
 - Sign in with your Slate account: sources, My List, settings and watch progress are shared with your TV and phone.
 - It plays through VLC's engine, which comes inside the installer, so nothing else is needed. In the player: **Space** play/pause, **← →** 10 s back/forward, **↑ ↓** volume (on live TV: change channel), **F** or double-click for full screen, **M** mute, **Esc** leave full screen, then the player.
-- **Settings → Your videos** adds a folder or drive on the PC to Movies and Series.
+- **Settings → Your videos** picks a folder or drive on the PC; it gets its own tab next to My List (on a USB drive, only while it's plugged in).
 - It updates itself: a card appears when a new version is out.
 - The TV Guide grid and subtitle downloads/auto-sync are only on the TV and phone apps for now.
 
@@ -80,7 +80,7 @@ The Windows app lives in `desktop/` (Compose for Desktop) and compiles the Andro
 
 ## Your own videos (USB SSD / flash drive)
 
-Plug a drive into the TV, then in **Settings → Your drive** choose **Allow access to videos** (once). The drive's videos then appear as their own category at the top of **Movies** and **Series**, alongside your normal source. They appear when the drive is plugged in and disappear when it's removed.
+Plug a drive into the TV, then in **Settings → Your drive** choose **Allow access to videos** (once). The drive then gets its own tab, named after it, next to **My List**, with its movies and TV shows. The tab appears when the drive is plugged in and disappears when it's removed; its videos aren't mixed into Movies and Series.
 
 - Files named like `Show Name S01E02.mkv` or `Show Name 2x05.mkv` (or inside a `Show Name/Season 1/` folder) are grouped into series and episodes. Everything else is a movie.
 - Names like `Movie Title (2019).mkv` match best. With the TMDB add-on on, posters, descriptions and logos are filled in.
@@ -160,6 +160,7 @@ Turn these on under **Settings → Add-ons**. Each one is optional.
 | **Subtitles** | Shows subtitles automatically in your language (embedded subtitle tracks, and subtitle files stored next to the video on Plex or Jellyfin). Lets you set text size (small to extra large) and style (outline, shadow or dark box). | Nothing. In a movie or episode, press ▼ to pick a track. |
 | **Subtitle downloads (OpenSubtitles)** | Finds subtitles for videos that have none. With **Fetch automatically** on, the player downloads the best match in your language. Or use the **Subtitles** button on a movie or show to choose a file yourself. | A free [opensubtitles.com](https://www.opensubtitles.com) account. Create an API consumer in your profile to get an API key. Signing in is optional and raises the daily download limit. |
 | **Subtitle auto-sync** | Lines downloaded subtitles (OpenSubtitles, Plex, Jellyfin files) up with the dialogue. It listens to the speech in the audio while you watch and, after about 2–3 minutes, shifts the subtitles to match. It also fixes the 23.976 / 24 / 25 fps speed mix-up where subtitles slowly drift. It keeps checking as you watch, and remembers the timing for next time. You can also adjust timing by hand in 0.1 s steps. Subtitles built into the video are already in time and aren't touched. | Nothing; it's on by default (Settings → Subtitles → Auto-sync). While on, Dolby/DTS audio in movies is decoded by the app instead of being passed to a soundbar. If the TV can't decode a track that way, the player switches back to passthrough for that video. |
+| **Stremio add-ons** | Add-ons installed by address (the link ending in `manifest.json`) add their catalogs as rows on Home, their results to Search, and their links as sources to choose from on a title's page. Installed add-ons and titles you add to My List sync with your account. | The add-on's address. Only add-ons that offer ordinary web links (HTTP, HLS, MP4/MKV) work; torrent and debrid add-ons and links aren't supported. |
 
 ### Subtitle menu (movies and episodes)
 

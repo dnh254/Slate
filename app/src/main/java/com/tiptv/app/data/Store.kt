@@ -61,6 +61,10 @@ object Store {
     var driveInLibrary by mutableStateOf(true); private set
     /** Drive / folder to read (absolute path); blank = any plugged-in drive. */
     var driveRoot by mutableStateOf(""); private set
+    /** Installed Stremio add-ons: JSON array of {"url", "manifest"} (see [Stremio]). */
+    var stremioAddons by mutableStateOf("[]"); private set
+    /** Add-on titles saved to My List (JSON array of items, so they can be shown without the add-on). */
+    var stremioList by mutableStateOf("[]"); private set
     /** "watch key|subtitle id" -> timing that was found or set for it. */
     private var subTimings: Map<String, SavedTiming> = emptyMap()
 
@@ -109,6 +113,8 @@ object Store {
         tvdbPin = prefs.getString("tvdbPin", "") ?: ""
         driveInLibrary = prefs.getBoolean("driveInLibrary", true)
         driveRoot = prefs.getString("driveRoot", "") ?: ""
+        stremioAddons = prefs.getString("stremioAddons", "[]") ?: "[]"
+        stremioList = prefs.getString("stremioList", "[]") ?: "[]"
         subTimings = runCatching {
             val o = JSONObject(prefs.getString("subTimings", "{}") ?: "{}")
             o.keys().asSequence().mapNotNull { k ->
@@ -162,7 +168,7 @@ object Store {
      * Links from Xtream, Plex and Jellyfin contain the login (password / token), so they aren't kept
      * in saved (and cloud-synced) progress; the player looks the link up again when it starts.
      */
-    private fun withoutSecrets(e: WatchEntry): WatchEntry = when (active?.type) {
+    private fun withoutSecrets(e: WatchEntry): WatchEntry = if (!e.key.startsWith(prefix)) e else when (active?.type) {
         PlaylistType.XTREAM, PlaylistType.PLEX, PlaylistType.JELLYFIN -> if (e.url.isEmpty()) e else e.copy(url = "")
         else -> e
     }
@@ -202,7 +208,7 @@ object Store {
     fun continueWatching(): List<WatchEntry> {
         val p = prefix
         return watch.values.filter {
-            it.key.startsWith(p) &&
+            (it.key.startsWith(p) || it.key.startsWith(STREMIO_PREFIX)) &&
                 (it.kind == MediaKind.MOVIE || it.kind == MediaKind.EPISODE) &&
                 isResumable(it)
         }.sortedByDescending { it.updated }
@@ -323,6 +329,24 @@ object Store {
         driveInLibrary = show
         driveRoot = root
         prefs.edit().putBoolean("driveInLibrary", show).putString("driveRoot", root).apply()
+    }
+
+    fun updateStremioList(json: String) {
+        stremioList = json
+        prefs.edit().putString("stremioList", json).apply()
+    }
+
+    fun updateStremioAddons(json: String) {
+        stremioAddons = json
+        prefs.edit().putString("stremioAddons", json).apply()
+    }
+
+    /** My List for things that aren't from the active source (Stremio add-ons), by full key. */
+    fun isFavoriteKey(key: String) = key in favorites
+
+    fun toggleFavoriteKey(key: String) {
+        favorites = if (key in favorites) favorites - key else favorites + key
+        prefs.edit().putStringSet("favorites", HashSet(favorites)).apply()
     }
 
     fun subTiming(key: String): SavedTiming? = subTimings[key]

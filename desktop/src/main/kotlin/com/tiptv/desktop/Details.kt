@@ -126,7 +126,7 @@ fun MetaRow(rating: String?, date: String?, genre: String?, extra: String? = nul
 }
 
 @Composable
-private fun Plot(plot: String?) {
+internal fun Plot(plot: String?) {
     if (plot.isNullOrBlank()) return
     var expanded by remember(plot) { mutableStateOf(false) }
     Text(plot, style = MaterialTheme.typography.bodyLarge, maxLines = if (expanded) 20 else 4, overflow = TextOverflow.Ellipsis)
@@ -137,7 +137,7 @@ private fun Plot(plot: String?) {
 }
 
 @Composable
-private fun FactsPanel(facts: List<Pair<String, String?>>) {
+internal fun FactsPanel(facts: List<Pair<String, String?>>) {
     val shown = facts.filter { !it.second.isNullOrBlank() }
     if (shown.isEmpty()) return
     Column(
@@ -175,7 +175,7 @@ private fun CastRow(people: List<CastMember>) {
 
 /** Backdrop filling the page with the info at the bottom of the first screenful. */
 @Composable
-private fun DetailPage(backdrop: String?, header: @Composable () -> Unit, facts: @Composable () -> Unit, rest: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+internal fun DetailPage(backdrop: String?, header: @Composable () -> Unit, facts: @Composable () -> Unit, rest: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = maxHeight
         Box(Modifier.fillMaxSize()) {

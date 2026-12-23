@@ -67,6 +67,7 @@ sealed interface Route {
     data class EditSource(val playlist: Playlist) : Route
     data class MovieInfo(val movie: Movie) : Route
     data class SeriesInfo(val series: Series) : Route
+    data class StremioInfo(val item: com.tiptv.app.data.StremioItem) : Route
 }
 
 /** Back stack plus per-screen state that survives going back. */
@@ -184,7 +185,7 @@ fun MainShell() {
             animationSpec = tween(220, easing = FastOutSlowInEasing),
             label = "route",
         ) { route ->
-            val underBar = route == Route.Home || route is Route.MovieInfo || route is Route.SeriesInfo
+            val underBar = route == Route.Home || route is Route.MovieInfo || route is Route.SeriesInfo || route is Route.StremioInfo
             Box(Modifier.fillMaxSize().padding(top = if (underBar) 0.dp else TopBarHeight)) {
                 RouteContent(route, nav)
             }
@@ -219,6 +220,7 @@ private fun RouteContent(route: Route, nav: Nav) {
         is Route.EditSource -> SourceEditor(route.playlist, onDone = { nav.back() }, onCancel = { nav.back() })
         is Route.MovieInfo -> MovieDetailScreen(route.movie, nav)
         is Route.SeriesInfo -> SeriesDetailScreen(route.series, nav)
+        is Route.StremioInfo -> StremioDetailScreen(route.item, nav)
     }
 }
 

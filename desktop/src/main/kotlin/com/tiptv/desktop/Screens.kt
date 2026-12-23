@@ -57,6 +57,8 @@ import com.tiptv.app.data.Repo
 import com.tiptv.app.data.Series
 import com.tiptv.app.data.Store
 import com.tiptv.app.data.Trending
+import com.tiptv.app.data.Stremio
+import com.tiptv.app.data.StremioItem
 import com.tiptv.app.data.DRIVE_MOVIES
 import com.tiptv.app.data.DRIVE_SERIES
 import com.tiptv.app.data.isDriveCategory
@@ -103,6 +105,8 @@ fun HomeScreen(nav: Nav) {
         item { SeriesRow("Trending series", trending?.series.orEmpty(), nav) }
         item { MovieRow("Top rated movies", trending?.topMovies.orEmpty(), nav) }
         item { SeriesRow("Top rated series", trending?.topSeries.orEmpty(), nav) }
+        // Catalogs from Stremio add-ons (Settings → Add-ons).
+        items(Stremio.browseCatalogs().take(8)) { c -> StremioCatalogRow(c, nav) }
         item {
             RowSection("Favorite channels", favChannels) { ch -> ChannelCard(ch, now) { Playback.playChannels(favChannels, favChannels.indexOf(ch)) } }
         }
@@ -312,7 +316,8 @@ fun MyListScreen(nav: Nav) {
     val channels = remember(lib, favs) { lib.channels.filter { Store.isFavorite(MediaKind.LIVE, it.id) } }
     val movies = remember(lib, favs) { lib.movies.filter { Store.isFavorite(MediaKind.MOVIE, it.id) } }
     val series = remember(lib, favs) { lib.series.filter { Store.isFavorite(MediaKind.SERIES, it.id) } }
-    if (channels.isEmpty() && movies.isEmpty() && series.isEmpty()) {
+    val addonTitles = remember(favs, Store.stremioList) { Stremio.saved() }
+    if (channels.isEmpty() && movies.isEmpty() && series.isEmpty() && addonTitles.isEmpty()) {
         EmptyState("Nothing in My List yet.\nOpen a channel, movie or series and add it.")
         return
     }
@@ -321,6 +326,7 @@ fun MyListScreen(nav: Nav) {
         item { RowSection("Channels", channels) { ch -> ChannelCard(ch, now) { Playback.playChannels(channels, channels.indexOf(ch)) } } }
         item { MovieRow("Movies", movies, nav) }
         item { SeriesRow("Series", series, nav) }
+        item { RowSection("From add-ons", addonTitles) { s -> StremioPoster(s, nav) } }
     }
 }
 
@@ -337,10 +343,11 @@ fun SearchScreen(nav: Nav) {
     var movies by remember { mutableStateOf<List<Movie>>(emptyList()) }
     var series by remember { mutableStateOf<List<Series>>(emptyList()) }
     var searched by remember { mutableStateOf(false) }
+    var addonResults by remember { mutableStateOf<List<StremioItem>>(emptyList()) }
     LaunchedEffect(st.query, lib) {
         val q = st.query.trim()
         if (q.length < 2) {
-            channels = emptyList(); movies = emptyList(); series = emptyList(); searched = false
+            channels = emptyList(); movies = emptyList(); series = emptyList(); searched = false; addonResults = emptyList()
             return@LaunchedEffect
         }
         delay(250)
@@ -349,6 +356,8 @@ fun SearchScreen(nav: Nav) {
             val m = lib.movies.asSequence().filter { it.name.contains(q, true) }.take(60).toList()
             val s = lib.series.asSequence().filter { it.name.contains(q, true) }.take(60).toList()
             withContext(Dispatchers.Main) { channels = c; movies = m; series = s; searched = true }
+            val a = if (Stremio.enabled) runCatching { Stremio.search(q) }.getOrDefault(emptyList()) else emptyList()
+            withContext(Dispatchers.Main) { addonResults = a }
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -359,12 +368,13 @@ fun SearchScreen(nav: Nav) {
                 TextInput("Channels, movies or series…", st.query, { st.query = it }, Modifier.widthIn(max = 720.dp).fillMaxWidth())
             }
         }
-        if (searched && channels.isEmpty() && movies.isEmpty() && series.isEmpty()) {
+        if (searched && channels.isEmpty() && movies.isEmpty() && series.isEmpty() && addonResults.isEmpty()) {
             item { Text("Nothing found for “${st.query.trim()}”", color = Palette.Muted, modifier = Modifier.padding(horizontal = Gutter, vertical = 24.dp)) }
         }
         item { RowSection("Channels", channels) { ch -> ChannelCard(ch, now) { Playback.playChannels(channels, channels.indexOf(ch)) } } }
         item { MovieRow("Movies", movies, nav) }
         item { SeriesRow("Series", series, nav) }
+        item { RowSection("From add-ons", addonResults) { s -> StremioPoster(s, nav) } }
     }
 }
 

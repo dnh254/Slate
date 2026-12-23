@@ -135,6 +135,8 @@ fun HomeScreen(nav: Nav) {
                 PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
+        // Catalogs from Stremio add-ons (Settings → Add-ons).
+        items(com.tiptv.app.data.Stremio.browseCatalogs().take(8)) { c -> StremioCatalogRow(c, nav) }
         item {
             RowSection("Favorite channels", favChannels) { ch ->
                 ChannelCard(ch, now) { Playback.playChannels(ctx, favChannels, favChannels.indexOf(ch)) }

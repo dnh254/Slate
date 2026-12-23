@@ -100,6 +100,7 @@ sealed interface Route {
     data class MovieInfo(val movie: Movie) : Route
     data class SeriesInfo(val series: Series) : Route
     data class Subtitles(val item: VodItem) : Route
+    data class StremioInfo(val item: com.tiptv.app.data.StremioItem) : Route
 }
 
 /** Simple back stack plus per-screen state that survives navigating away and back. */
@@ -357,6 +358,7 @@ private fun RouteContent(route: Route, nav: Nav) {
         is Route.MovieInfo -> MovieDetailScreen(route.movie, nav)
         is Route.SeriesInfo -> SeriesDetailScreen(route.series, nav)
         is Route.Subtitles -> SubtitleScreen(route.item, nav)
+        is Route.StremioInfo -> StremioDetailScreen(route.item, nav)
     }
 }
 

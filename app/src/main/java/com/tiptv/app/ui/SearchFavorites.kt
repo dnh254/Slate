@@ -61,12 +61,14 @@ fun SearchScreen(nav: Nav) {
     val focusManager = LocalFocusManager.current
     var results by remember { mutableStateOf(SearchResults()) }
     var searched by remember { mutableStateOf(false) }
+    var addonResults by remember { mutableStateOf(emptyList<com.tiptv.app.data.StremioItem>()) }
     val now by rememberNow()
 
     LaunchedEffect(st.query, lib) {
         val q = st.query.trim()
         if (q.length < 2) {
             results = SearchResults()
+            addonResults = emptyList()
             searched = false
             return@LaunchedEffect
         }
@@ -79,6 +81,7 @@ fun SearchScreen(nav: Nav) {
             )
         }
         searched = true
+        addonResults = if (com.tiptv.app.data.Stremio.enabled) runCatching { com.tiptv.app.data.Stremio.search(q) }.getOrDefault(emptyList()) else emptyList()
     }
 
     val field = remember { FocusRequester() }
@@ -104,7 +107,7 @@ fun SearchScreen(nav: Nav) {
                 )
             }
         }
-        if (searched && results.isEmpty) {
+        if (searched && results.isEmpty && addonResults.isEmpty()) {
             item {
                 Text(
                     "Nothing found for “${st.query.trim()}”",
@@ -129,6 +132,7 @@ fun SearchScreen(nav: Nav) {
                 PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
+        item { RowSection("From add-ons", addonResults) { s -> StremioPoster(s, nav) } }
     }
 }
 
@@ -141,8 +145,9 @@ fun FavoritesScreen(nav: Nav) {
     val channels = remember(lib, favs) { lib.channels.filter { Store.isFavorite(MediaKind.LIVE, it.id) } }
     val movies = remember(lib, favs) { lib.movies.filter { Store.isFavorite(MediaKind.MOVIE, it.id) } }
     val series = remember(lib, favs) { lib.series.filter { Store.isFavorite(MediaKind.SERIES, it.id) } }
+    val addonTitles = remember(favs, Store.stremioList) { com.tiptv.app.data.Stremio.saved() }
 
-    if (channels.isEmpty() && movies.isEmpty() && series.isEmpty()) {
+    if (channels.isEmpty() && movies.isEmpty() && series.isEmpty() && addonTitles.isEmpty()) {
         EmptyState("No favorites yet.\nOpen a channel, movie or series and choose Favorite.")
         return
     }
@@ -169,5 +174,6 @@ fun FavoritesScreen(nav: Nav) {
                 PosterCard(s.name, s.cover, onClick = { nav.push(Route.SeriesInfo(s)) }, subtitle = posterMeta(s.year, imdbRating(s.name, s.year, tv = true)), tv = true)
             }
         }
+        item { RowSection("From add-ons", addonTitles) { s -> StremioPoster(s, nav) } }
     }
 }
