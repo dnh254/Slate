@@ -355,7 +355,7 @@ object Stremio {
                         StremioStream(
                             addonName = a.name,
                             name = s.optString("name").ifBlank { a.name }.replace('\n', ' '),
-                            title = s.optString("title").ifBlank { s.optString("description") }.replace('\n', ' · '),
+                            title = s.optString("title").ifBlank { s.optString("description") }.replace("\n", " · "),
                             url = s.getString("url"),
                         )
                     }
